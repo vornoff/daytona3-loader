@@ -105,6 +105,9 @@ void record_scene(int on)
     v.Width = (float)sw; v.Height = (float)sh; ID3D11DeviceContext_RSSetViewports(ctx, 1, &v);
 }
 
+/* while the menu draws, and while the state of the game is put back, viewports are taken as they are */
+void record_free(int on) { static int old[2]; if (on) { old[0] = scene_3d; old[1] = full_vp; scene_3d = 1; } else { scene_3d = old[0]; full_vp = old[1]; } }
+
 static void WINAPI h38(void *c) { if (recording) store(38, 0, NULL); ((void(WINAPI *)(void *))real[38])(c); }
 static void WINAPI h110(void *c) { if (recording) store(110, 0, NULL); ((void(WINAPI *)(void *))real[110])(c); }
 

@@ -34,11 +34,12 @@ MIN_GE = (11, 0)
 DEFAULTS = dict(game='', resolution='auto', fps='auto', vrr=True, vsync=False, fullscreen=True, gamescope=False, camera=False,
                 runner='', rumble=100, force=70, invert_force=False, deadzone=8, curve=14, range=100, diag=False)
 FUNCTIONS = ['steer_left', 'steer_right', 'gas', 'brake', 'start', 'view1', 'view2', 'view3', 'view4', 'gear_up', 'gear_down',
-             'gear1', 'gear2', 'gear3', 'gear4', 'quit']
+             'gear1', 'gear2', 'gear3', 'gear4', 'menu', 'quick_save', 'quick_load', 'quit']
 BINDINGS = dict(steer_left='pad:leftx-,key:0x25,joy:*:a0-', steer_right='pad:leftx+,key:0x27,joy:*:a0+',
                 gas='pad:righttrigger,pad:a,key:0x26,joy:*:a2~-', brake='pad:lefttrigger,pad:x,key:0x28,joy:*:a3~-', start='pad:start,key:0x0D',
                 view1='pad:dpup,key:0x31', view2='pad:dpdown,key:0x32', view3='pad:dpleft,key:0x33', view4='pad:dpright,key:0x34',
-                gear_up='pad:rightshoulder,key:0x41', gear_down='pad:leftshoulder,key:0x5A', gear1='', gear2='', gear3='', gear4='', quit='key:0x1B')
+                gear_up='pad:rightshoulder,key:0x41', gear_down='pad:leftshoulder,key:0x5A', gear1='', gear2='', gear3='', gear4='',
+                menu='pad:back,key:0x1B', quick_save='key:0x74', quick_load='key:0x77', quit='')
 
 
 class Problem(Exception):
@@ -54,6 +55,7 @@ def load():
         b = d.pop('bindings', None) or {}
         s.update({k: v for k, v in d.items() if k in DEFAULTS and isinstance(v, type(DEFAULTS[k]))})
         s['bindings'].update({k: v for k, v in b.items() if k in BINDINGS and isinstance(v, str)})
+        if b and 'menu' not in b and b.get('quit') == 'key:0x1B': s['bindings']['quit'] = ''      # settings from before the pause menu: Esc opens it now
     except (OSError, ValueError, AttributeError): pass
     return s
 
@@ -260,6 +262,7 @@ def prepare_runtime(s):
         link(e.path, os.path.join(rd, e.name))
     shutil.copyfile(os.path.join(game, 'Daytona', 'Daytona.exe'), os.path.join(rd, 'Daytona.exe'))
     shutil.copyfile(os.path.join(BUILD, 'dinput8.dll'), os.path.join(rd, 'dinput8.dll'))
+    for n, f in (('d3menu1.ttf', 'SemiBold'), ('d3menu2.ttf', 'ExtraBoldItalic')): shutil.copyfile(os.path.join(HERE, 'fonts', f'BarlowCondensed-{f}.ttf'), os.path.join(rd, n))      # pause menu
     m = re.fullmatch(r'(\d+)x(\d+)', s['resolution']); w, h = (m[1], m[2]) if m else ('0', '0')
     fps = int(s['fps']) if s['fps'].isdigit() else 0
     write_atomic(os.path.join(rd, 'd3loader.ini'), '[Loader]\n' + ''.join(f'{k}={v}\n' for k, v in dict(Width=w, Height=h, Fullscreen=int(s['fullscreen']),
@@ -319,6 +322,9 @@ class Game:
             if os.path.isfile(own): self.log.write('\n---- d3loader.log\n' + open(own, encoding='utf-8', errors='replace').read())
             self.log.close()
         except (OSError, ValueError): pass
+        for f in glob.glob(os.path.join(glob.escape(RUNTIME), 'Daytona', 'd3state-*.tmp')):      # left over when the game was killed
+            try: os.remove(f)
+            except OSError: pass
 
     def stop(self):
         if not self.proc or self.proc.poll() is not None: return

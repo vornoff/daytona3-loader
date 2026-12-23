@@ -6,9 +6,9 @@
 #include <stdint.h>
 #define D3_SHM_FILE "d3-input.bin"
 #define D3_SHM_MAGIC 0x33444C44u          /* "DLD3" */
-#define D3_SHM_VERSION 1u
+#define D3_SHM_VERSION 2u
 
-enum { B_START, B_VIEW1, B_VIEW2, B_VIEW3, B_VIEW4, B_GEAR1, B_GEAR2, B_GEAR3, B_GEAR4, B_UP, B_DOWN, B_QUIT, B_COUNT };
+enum { B_START, B_VIEW1, B_VIEW2, B_VIEW3, B_VIEW4, B_GEAR1, B_GEAR2, B_GEAR3, B_GEAR4, B_UP, B_DOWN, B_QUIT, B_MENU, B_SAVE, B_LOAD, B_COUNT };
 
 typedef struct {
     volatile uint32_t magic, version;
@@ -17,7 +17,8 @@ typedef struct {
     volatile int32_t  steer;              /* -32767 (left) .. 32767 (right) */
     volatile int32_t  gas, brake;         /* 0 .. 65535 */
     volatile uint32_t buttons;            /* bit field B_* */
-    volatile uint32_t in_reserved[9];
+    volatile uint32_t nav;                /* fixed controls of the menus, see menu_buttons() in d3input.c */
+    volatile uint32_t in_reserved[8];
     /* game -> input program */
     volatile uint32_t game_alive;         /* counts up on every logic step */
     volatile uint32_t motor;              /* last wheel motor command: bits 0-3 strength, bit 4 direction */

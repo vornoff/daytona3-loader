@@ -38,11 +38,11 @@ static void draw_frame(void)
 
 static HRESULT(WINAPI *real_present)(IDXGISwapChain *, UINT, UINT);
 static DWORD pictures, steps, stat_t;
-/* test aid: with Diag=1 a change of in_reserved[0] writes the next 12 pictures (every 4th pixel, BGRA/RGBA) to d3dump-NN.raw */
+/* test aid: with Diag=1 a change of in_reserved[7] writes the next 12 pictures (every 4th pixel, BGRA/RGBA) to d3dump-NN.raw */
 static void dump(IDXGISwapChain *sc)
 {
     static DWORD last, left; ID3D11Texture2D *b, *st; ID3D11Device *dev; ID3D11DeviceContext *c; D3D11_TEXTURE2D_DESC d; D3D11_MAPPED_SUBRESOURCE m; char name[32]; HANDLE f; DWORD x, y, w; static DWORD row[4096];
-    if (shm->in_reserved[0] != last) { last = shm->in_reserved[0]; left = 12; }
+    if (shm->in_reserved[7] != last) { last = shm->in_reserved[7]; left = 12; }
     if (!left || FAILED(IDXGISwapChain_GetBuffer(sc, 0, &IID_ID3D11Texture2D, (void **)&b))) return;
     ID3D11Texture2D_GetDesc(b, &d); d.Usage = D3D11_USAGE_STAGING; d.BindFlags = 0; d.MiscFlags = 0; d.CPUAccessFlags = D3D11_CPU_ACCESS_READ; ID3D11Texture2D_GetDevice(b, &dev); ID3D11Device_GetImmediateContext(dev, &c);
     if (SUCCEEDED(ID3D11Device_CreateTexture2D(dev, &d, NULL, &st))) {
@@ -57,8 +57,11 @@ static void dump(IDXGISwapChain *sc)
     ID3D11DeviceContext_Release(c); ID3D11Device_Release(dev); ID3D11Texture2D_Release(b); left--;
 }
 static int tearing;
-static HRESULT show(IDXGISwapChain *sc, UINT flags) { pictures++; if (cfg.diag) dump(sc); return real_present(sc, cfg.vsync ? 1 : 0, flags | (tearing && !cfg.vsync ? 0x200 /* DXGI_PRESENT_ALLOW_TEARING */ : 0)); }
+static HRESULT show(IDXGISwapChain *sc, UINT flags) { pictures++; menu_toast(sc); if (cfg.diag) dump(sc); return real_present(sc, cfg.vsync ? 1 : 0, flags | (tearing && !cfg.vsync ? 0x200 /* DXGI_PRESENT_ALLOW_TEARING */ : 0)); }
+void menu_present(IDXGISwapChain *sc) { real_present(sc, 1, 0); }
 static HRESULT WINAPI my_fullscreen(IDXGISwapChain *sc, BOOL on, IDXGIOutput *o) { (void)sc; (void)on; (void)o; return S_OK; }      /* borderless instead */
+/* the game asks for the monitor in every picture only to wait for its refresh; the object would not survive loading a state */
+static HRESULT WINAPI my_output(IDXGISwapChain *sc, IDXGIOutput **o) { (void)sc; *o = NULL; return DXGI_ERROR_NOT_FOUND; }
 static HRESULT WINAPI my_present(IDXGISwapChain *sc, UINT sync, UINT flags)
 {
     HRESULT hr; LONGLONG t; int drawn = recording;
@@ -67,6 +70,8 @@ static HRESULT WINAPI my_present(IDXGISwapChain *sc, UINT sync, UINT flags)
         DWORD ms = GetTickCount(); if (!stat_t) stat_t = ms;
         if (ms - stat_t >= 5000) { d3log("steps %.2f/s, pictures %.2f/s, record %lu bytes", steps * 1000.0 / (ms - stat_t), pictures * 1000.0 / (ms - stat_t), record_size()); steps = pictures = 0; stat_t = ms; }
     }
+    state_frame();
+    switch (menu_step(sc)) { case 2: step_t = 0; return S_OK; case 1: step_t = 0; }
     (void)sync; if (!cfg.limiter) return show(sc, flags);
     t = now(); if (!step_t || t > step_t + step_len * 4) step_t = pic_t = t;          /* start, or a long pause (loading) */
     if (!smooth) { wait_until(step_t); hr = show(sc, flags); step_t += step_len; return hr; }
@@ -122,6 +127,7 @@ static HRESULT WINAPI my_createsc(IDXGIFactory *f, IUnknown *dev, DXGI_SWAP_CHAI
     d3log("  -> %08lx, effect %d, tearing %d", hr, n.SwapEffect, tearing);
     IDXGIFactory_MakeWindowAssociation(f, d->OutputWindow, DXGI_MWA_NO_ALT_ENTER | DXGI_MWA_NO_WINDOW_CHANGES);
     if (SUCCEEDED(hr) && (o = hook_vt(*out, 8, my_present))) real_present = o;
+    if (SUCCEEDED(hr)) hook_vt(*out, 15, my_output);
     if (SUCCEEDED(hr) && (o = hook_vt(*out, 10, my_fullscreen))) (void)o;
     return hr;
 }
@@ -145,6 +151,7 @@ static HRESULT WINAPI my_create(IDXGIAdapter *a, D3D_DRIVER_TYPE t, HMODULE m, U
         }
         IDXGIDevice_Release(dx);
     }
+    if (ctx && *ctx) state_device(*dev, *ctx);
     if ((smooth || cfg.width * 9 != cfg.height * 16) && ctx && *ctx) { record_shape(cfg.width, cfg.height); record_init(*ctx); }
     if (cfg.diag) { if ((o = hook_vt(*dev, 5, my_tex2d))) real_tex2d = o; }
     return hr;

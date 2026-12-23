@@ -51,6 +51,9 @@ launcher refuses other versions before anything is patched.
   Everything can be remapped, including the four gears of an H shifter.
 - **Vibration and force feedback.** The signals for the cabinet's wheel motor become vibration on controllers and
   steering force on wheels, both adjustable.
+- **Pause menu.** Pauses the game at any point, with sound, vibration and the race clock standing still.
+- **Save states.** Six slots with preview pictures, one of them for quick save and quick load. A state can be saved and
+  loaded anywhere: in a race, in the menus or on the title screen. States last until the game is closed.
 - **Saves.** High scores and cabinet settings are kept apart from the game folder and backed up before a start
   whenever they have changed.
 - **Cabinet test menu**, started from the launcher.
@@ -62,6 +65,7 @@ launcher refuses other versions before anything is patched.
   centre, turn on *Controls → Invert force feedback*.
 - Pictures between two steps of the game add up to one step (1/60 s) of display latency. For the lowest latency, set
   *Display → Frame rate* to 60.
+- Save states are lost when the game is closed. Each one takes about 600 MB of disk space until then.
 - Linked cabinets (multiplayer) are not supported.
 
 ## Installation
@@ -120,10 +124,23 @@ The launcher has five pages:
 | Start | Start (Options) | Enter |
 | View 1 to 4 | d-pad up, down, left, right | 1 to 4 |
 | Shift up / down | R1 / L1 | A / Z |
-| Quit game | not set | Esc |
+| Pause menu | Share / Create / View | Esc |
+| Quick save / quick load | not set | F5 / F8 |
+| Quit at once | not set | not set |
 
 In the game's menus you choose by steering and confirm with the accelerator. The keyboard works while the game window
 has the focus.
+
+### Pause menu and save states
+
+Esc or the Share button opens the pause menu: *Continue*, *Save state*, *Load state* and *Quit game*. Choose with the
+d-pad, the left stick or the arrow keys, confirm with A (cross) or Enter, go back with B (circle) or Esc. With a wheel,
+steer to choose, confirm with the accelerator and go back with the brake; assign a button to *Mapping → Pause menu*
+first.
+
+The game goes on right after a state was loaded, so be ready to steer. While data is loading, saving is not possible;
+the game says so, just try again a moment later. High scores and cabinet settings on disk are not reset by loading a
+state.
 
 Wheels use their first axis for steering and common pedal axes by default. If the pedals do not fit, assign them on
 the *Mapping* page.

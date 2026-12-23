@@ -28,10 +28,10 @@
 #include "../loader/shared.h"
 
 enum { F_LEFT, F_RIGHT, F_GAS, F_BRAKE, F_BUTTON, F_COUNT = F_BUTTON + B_COUNT };
-static const char *const fname[F_COUNT] = { "steer_left", "steer_right", "gas", "brake", "start", "view1", "view2", "view3", "view4", "gear1", "gear2", "gear3", "gear4", "gear_up", "gear_down", "quit" };
+static const char *const fname[F_COUNT] = { "steer_left", "steer_right", "gas", "brake", "start", "view1", "view2", "view3", "view4", "gear1", "gear2", "gear3", "gear4", "gear_up", "gear_down", "quit", "menu", "quick_save", "quick_load" };
 static const char *const fdef[F_COUNT] = {
     "pad:leftx-,key:0x25,joy:*:a0-", "pad:leftx+,key:0x27,joy:*:a0+", "pad:righttrigger,pad:a,key:0x26,joy:*:a2~-", "pad:lefttrigger,pad:x,key:0x28,joy:*:a3~-",
-    "pad:start,key:0x0D", "pad:dpup,key:0x31", "pad:dpdown,key:0x32", "pad:dpleft,key:0x33", "pad:dpright,key:0x34", "", "", "", "", "pad:rightshoulder,key:0x41", "pad:leftshoulder,key:0x5A", "key:0x1B" };
+    "pad:start,key:0x0D", "pad:dpup,key:0x31", "pad:dpdown,key:0x32", "pad:dpleft,key:0x33", "pad:dpright,key:0x34", "", "", "", "", "pad:rightshoulder,key:0x41", "pad:leftshoulder,key:0x5A", "", "pad:back,key:0x1B", "key:0x74", "key:0x77" };
 
 typedef struct { int kind, code, mode; char guid[33]; } source;     /* kind: 0 pad button, 1 pad axis, 2 joy button, 3 joy hat, 4 joy axis, 5 key */
 #define MAXSRC 8
@@ -213,6 +213,7 @@ static d3_shared *map(const char *path)
 static void on_signal(int s) { (void)s; stop_ = 1; }
 #endif
 
+static unsigned game_nav(void);
 static int run(const char *path)
 {
     Uint64 f = SDL_GetPerformanceFrequency(), t0 = SDL_GetPerformanceCounter(), t; motor_state m = { 0 }; double dt, s, w; int i;
@@ -220,10 +221,10 @@ static int run(const char *path)
     shm->quit = 0; shm->motor = 0; for (i = 0; i < 8; i++) shm->keys[i] = 0;
     while (!stop_ && !shm->quit) {
         SDL_Delay(2); t = SDL_GetPerformanceCounter(); dt = (double)(t - t0) / f; t0 = t; if (dt > 0.1) dt = 0.1;
-        events(); SDL_JoystickUpdate(); poll_state(shm, dt); shm->in_alive++;
+        events(); SDL_JoystickUpdate(); poll_state(shm, dt); shm->nav = game_nav(); shm->in_alive++;
         motor_step(&m, shm->motor, dt, &s, &w); output(m.force, s, w);
     }
-    output(0, 0, 0); shm->steer = shm->gas = shm->brake = 0; shm->buttons = 0; return 0;
+    output(0, 0, 0); shm->steer = shm->gas = shm->brake = 0; shm->buttons = shm->nav = 0; return 0;
 }
 
 static void list(void)
@@ -269,6 +270,13 @@ static unsigned menu_buttons(void)
     }
     return r;
 }
+/* the same for the menu in the game, where wheels and other joysticks count too: steering, view buttons, pedals, start */
+static unsigned game_nav(void)
+{
+    static const int map[][2] = { { F_LEFT, 4 }, { F_RIGHT, 8 }, { F_GAS, 16 }, { F_BRAKE, 32 }, { F_BUTTON + B_START, 256 }, { F_BUTTON + B_VIEW1, 1 }, { F_BUTTON + B_VIEW2, 2 }, { F_BUTTON + B_VIEW3, 4 }, { F_BUTTON + B_VIEW4, 8 } };
+    unsigned r = menu_buttons(); int i, k; for (i = 0; i < 9; i++) for (k = 0; k < nsrc[map[i][0]]; k++) { source *s = &src[map[i][0]][k]; if (s->kind >= 2 && s->kind <= 4 && read_source(s) > 0.5) r |= map[i][1]; }
+    return r;
+}
 static int SDLCALL wait_stdin(void *p) { (void)p; while (getchar() != EOF) {} stop_ = 1; return 0; }
 static void monitor(double secs)
 {
@@ -310,8 +318,9 @@ static int selftest(void)
     SDL_JoystickSetVirtualAxis(p, 0, 0); SDL_JoystickSetVirtualAxis(p, SDL_CONTROLLER_AXIS_TRIGGERRIGHT, 32767); settle(); expect("gas full", local.gas, 65535, 0); expect("brake stays 0", local.brake, 0, 0);
     SDL_JoystickSetVirtualAxis(p, SDL_CONTROLLER_AXIS_TRIGGERRIGHT, -32768); SDL_JoystickSetVirtualAxis(p, SDL_CONTROLLER_AXIS_TRIGGERLEFT, 32767); settle(); expect("brake full", local.brake, 65535, 0);
     SDL_JoystickSetVirtualAxis(p, SDL_CONTROLLER_AXIS_TRIGGERLEFT, -32768);
-    { static const int btn[][2] = { { SDL_CONTROLLER_BUTTON_START, B_START }, { SDL_CONTROLLER_BUTTON_DPAD_UP, B_VIEW1 }, { SDL_CONTROLLER_BUTTON_DPAD_DOWN, B_VIEW2 }, { SDL_CONTROLLER_BUTTON_DPAD_LEFT, B_VIEW3 }, { SDL_CONTROLLER_BUTTON_DPAD_RIGHT, B_VIEW4 }, { SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, B_UP }, { SDL_CONTROLLER_BUTTON_LEFTSHOULDER, B_DOWN } };
-      for (i = 0; i < 7; i++) { SDL_JoystickSetVirtualButton(p, btn[i][0], 1); settle(); expect(fname[F_BUTTON + btn[i][1]], local.buttons, 1u << btn[i][1], 0); SDL_JoystickSetVirtualButton(p, btn[i][0], 0); } }
+    { static const int btn[][2] = { { SDL_CONTROLLER_BUTTON_START, B_START }, { SDL_CONTROLLER_BUTTON_DPAD_UP, B_VIEW1 }, { SDL_CONTROLLER_BUTTON_DPAD_DOWN, B_VIEW2 }, { SDL_CONTROLLER_BUTTON_DPAD_LEFT, B_VIEW3 }, { SDL_CONTROLLER_BUTTON_DPAD_RIGHT, B_VIEW4 }, { SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, B_UP }, { SDL_CONTROLLER_BUTTON_LEFTSHOULDER, B_DOWN }, { SDL_CONTROLLER_BUTTON_BACK, B_MENU } };
+      for (i = 0; i < 8; i++) { SDL_JoystickSetVirtualButton(p, btn[i][0], 1); settle(); expect(fname[F_BUTTON + btn[i][1]], local.buttons, 1u << btn[i][1], 0); SDL_JoystickSetVirtualButton(p, btn[i][0], 0); } }
+    SDL_JoystickSetVirtualButton(p, SDL_CONTROLLER_BUTTON_B, 1); settle(); expect("menu: back", game_nav(), 32, 0); SDL_JoystickSetVirtualButton(p, SDL_CONTROLLER_BUTTON_B, 0);
     /* motor to rumble */
     for (i = 0; i < 600; i++) { motor_step(&m, i % 16 < 8 ? 0x1c : 0x1e, 0.002, &s, &k); if (i > 500 && s > mx) mx = s; } expect("held curve: no rumble (x100)", mx * 100, 0, 5); expect("held curve: force (x100)", m.force * 100, -87, 5);
     for (i = 0, mx = 0; i < 600; i++) { motor_step(&m, i % 100 < 50 ? 0x04 : 0x14, 0.002, &s, &k); if (i > 400 && k > mx) mx = k; } expect("rough ground: rumble (x100)", mx * 100, 45, 25);
@@ -326,6 +335,7 @@ static int selftest(void)
     SDL_JoystickSetVirtualAxis(w, 2, 32767); SDL_JoystickSetVirtualAxis(w, 3, 32767); settle(); expect("wheel: pedal released", local.gas, 0, 0);
     SDL_JoystickSetVirtualAxis(w, 2, -32768); settle(); expect("wheel: gas pressed", local.gas, 65535, 0); expect("wheel: brake released", local.brake, 0, 0);
     SDL_JoystickSetVirtualAxis(w, 0, -32768); settle(); expect("wheel: full left", local.steer, -32767, 1);
+    expect("wheel: menu left and select", game_nav(), 4 | 16, 0);
     bind_(F_BUTTON + B_GEAR1, "joy:*:b12"); SDL_JoystickSetVirtualButton(w, 12, 1); settle(); expect("wheel: H shifter gear 1", local.buttons, 1u << B_GEAR1, 0);
     bind_(F_BUTTON + B_VIEW1, "joy:*:h0u"); SDL_JoystickSetVirtualHat(w, 0, SDL_HAT_UP); settle(); expect("wheel: hat", local.buttons, 1u << B_GEAR1 | 1u << B_VIEW1, 0);
     printf("%s\n", bad ? "FAILED" : "all ok"); return bad != 0;

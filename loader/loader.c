@@ -135,7 +135,7 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, void *res)
         patch(0x518ea0, "\xb0\x01\xc3", 3);
         /* "-t" (test menu) skips the setup of the cabinet link and then waits for it forever: take the normal way */
         if (strstr(GetCommandLineA(), " -t") && check(0x5ba861, "84c0740e")) patch(0x5ba863, "\xeb", 1);
-        video_init();
+        state_init(); video_init();
         CreateThread(NULL, 0, key_thread, NULL, 0, NULL);
     } else if (reason == DLL_PROCESS_DETACH) { shm->quit = 1; d3log("exit"); }
     return TRUE;

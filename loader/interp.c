@@ -189,3 +189,5 @@ void interp_init(void)
     jump(0x7aa620, my_upload); rel = (DWORD)bones_hook - 0x730911 - 5; patch(0x730911 + 1, &rel, 4);
 }
 void scene_init(void) { jump(0x4fe710, scene_layer); }
+/* after a load nothing of the last step is comparable */
+void interp_reset(void) { if (trampoline) { clear_table(); nplaces = 0; step++; pass++; } }
