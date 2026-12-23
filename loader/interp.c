@@ -15,7 +15,7 @@
 #include <stdlib.h>
 #include "loader.h"
 
-typedef struct entry { DWORD key, nth, size, step, pass, count; void *res; int bones, drawn, hold; struct entry *next_out; float *prev, *cur; DWORD cap; } entry;
+typedef struct entry { DWORD key, nth, size, step, pass, count; void *res; int bones, drawn, hold; struct entry *next_out; float *prev, *cur; DWORD cap; float vel[3]; } entry;
 #define TABLE 16384
 static entry tab[TABLE]; static int used;
 static entry *touched;                       /* written in this step */
@@ -46,16 +46,59 @@ static void record(entry *e, const void *data, DWORD size)
     e->step = step;
 }
 
+/* ---- which object is it? ----
+ * Most objects keep their buffer, but some parts (the wheels of the other cars) are taken from a common pool in every
+ * step, so the same buffer can belong to another car in the next step. The buffer's own last matrix is therefore only
+ * used if it fits the movement; otherwise the matrix of the last step that leads to the new position is looked for. */
+typedef struct { float m[12], vel[3]; } place;
+static place places[2048]; static int nplaces;
+
+static float similar(const float *a, const float *b)
+{
+    float d = 0, la = 0, lb = 0; int i;
+    for (i = 0; i < 12; i++) if ((i & 3) != 3) { d += a[i] * b[i]; la += a[i] * a[i]; lb += b[i] * b[i]; }
+    return d / (sqrtf(la * lb) + 1e-20f);
+}
+/* distance between the position expected from the last step and the new one */
+static float off(const float *m, const float *vel, const float *now)
+{
+    float x = m[3] + vel[0] - now[3], y = m[7] + vel[1] - now[7], z = m[11] + vel[2] - now[11]; return sqrtf(x * x + y * y + z * z);
+}
+static void find_origin(entry *e, DWORD last)
+{
+    int i, own = last == step - 1, best = -1; float d = own ? off(e->prev, e->vel, e->cur) : 1e9f, bs = 1e9f;
+    if (last != step && !(d < 0.15f)) {
+        for (i = 0; i < nplaces; i++) { float s = off(places[i].m, places[i].vel, e->cur); if (s < 0.4f && s < bs) { s += 0.3f * (1 - similar(places[i].m, e->cur)); if (s < bs) { bs = s; best = i; } } }
+        if (best >= 0 && bs + 0.15f < d) { memcpy(e->prev, places[best].m, 48); memcpy(e->prev + 12, e->cur + 12, 48); }
+        else {
+            entry *o; for (o = touched; o; o = o->next_out) if (o != e && o->size == 112 && !o->bones && !memcmp(o->cur, e->cur, 48) && memcmp(o->prev, o->cur, 48) && off(o->prev, o->vel, o->cur) < 0.4f) break;
+            if (o) { memcpy(e->prev, o->prev, 48); memcpy(e->prev + 12, e->cur + 12, 48); }      /* another part of the same car */
+            else if (!own) memcpy(e->prev, e->cur, e->size);      /* was not drawn in the last step and nothing fits */
+        }
+    }
+    for (i = 0; i < 3; i++) e->vel[i] = e->cur[4 * i + 3] - e->prev[4 * i + 3];
+}
+/* places of all objects at the end of a step; parts of one car share theirs. The speed is compared as well: a part that
+ * has just appeared has none yet and must not hide the others. */
+static void keep_places(void)
+{
+    entry *e; int i; nplaces = 0;
+    for (e = touched; e; e = e->next_out) if (e->size == 112 && !e->bones && nplaces < 2048) {
+        if (e->vel[0] * e->vel[0] + e->vel[1] * e->vel[1] + e->vel[2] * e->vel[2] >= 36.f) continue;
+        for (i = nplaces - 1; i >= 0 && i >= nplaces - 24; i--) if (!memcmp(places[i].m, e->cur, 48) && !memcmp(places[i].vel, e->vel, 12)) break;
+        if (i >= 0 && i >= nplaces - 24) continue;
+        memcpy(places[nplaces].m, e->cur, 48); memcpy(places[nplaces++].vel, e->vel, 12);
+    }
+}
+
 static void mix(float *o, const float *a, const float *b, int n) { int i; for (i = 0; i < n; i++) o[i] = a[i] + (b[i] - a[i]) * alpha; }
 /* 3x4 matrix, translation in the last column. Parts that turn far within one step (wheels) keep the new rotation. */
 static void mix_matrix(float *o, const float *a, const float *b)
 {
-    float d = 0, x = b[3] - a[3], y = b[7] - a[7], z = b[11] - a[11], t = 0, la = 0, lb = 0; int i;
+    float x = b[3] - a[3], y = b[7] - a[7], z = b[11] - a[11]; int i;
     if (!(x * x + y * y + z * z < 36.f)) { memcpy(o, b, 48); return; }           /* moved 6 m within a step: placed anew */
-    for (i = 0; i < 12; i++) if ((i & 3) != 3) { d += a[i] * b[i]; la += a[i] * a[i]; lb += b[i] * b[i]; }
-    t = d / (sqrtf(la * lb) + 1e-20f);
     mix(o, a, b, 12);
-    if (!(t > 0.8f)) for (i = 0; i < 12; i++) if ((i & 3) != 3) o[i] = b[i];
+    if (!(similar(a, b) > 0.8f)) for (i = 0; i < 12; i++) if ((i & 3) != 3) o[i] = b[i];
 }
 static const void *blend(const entry *e)
 {
@@ -84,12 +127,12 @@ static int turned(const float *a, const float *b)
 
 static BYTE __fastcall my_upload(BYTE *buf, void *edx, const void *data, void *ctx)
 {
-    upload_fn real = (upload_fn)trampoline; DWORD size = *(DWORD *)(buf + 0x1c), nth; entry *e, *b; BYTE ok; (void)edx;
+    upload_fn real = (upload_fn)trampoline; DWORD size = *(DWORD *)(buf + 0x1c), nth, last; entry *e, *b; BYTE ok; (void)edx;
     if (GetCurrentThreadId() != main_thread || !tracked(size) || !(b = find((DWORD)buf, 0))) return real(buf, data, ctx);
     if (b->pass != pass) { b->pass = pass; b->count = 0; }
     nth = recording ? b->count++ : 0x8000; e = nth ? find((DWORD)buf, nth) : b;
     if (!e) return real(buf, data, ctx);
-    record(e, data, size); e->bones = 0; e->res = *(void **)(buf + 0x34); e->drawn = recording;
+    last = e->step; record(e, data, size); e->bones = 0; if (size == 112) find_origin(e, last); e->res = *(void **)(buf + 0x34); e->drawn = recording;
     if (size == 272) hold = turned(e->prev, e->cur);
     e->hold = size != 112 && hold;
     record_bypass++; ok = real(buf, recording ? blend(e) : data, ctx); record_bypass--;
@@ -128,7 +171,7 @@ static void write_early(void) { entry *e; for (e = touched; e; e = e->next_out) 
 void interp_begin(float a) { hold = 0;  main_thread = GetCurrentThreadId(); pass++; alpha = a; cut = 0; }
 void interp_repeat(float a) { alpha = a; write_early(); }
 /* leaves the exact state of the game in all buffers */
-void interp_end_step(void) { entry *e; alpha = 1; for (e = touched; e; e = e->next_out) interp_write(e); touched = NULL; step++; pass++; if (used > TABLE * 3 / 4) clear_table(); }
+void interp_end_step(void) { entry *e; alpha = 1; for (e = touched; e; e = e->next_out) interp_write(e); keep_places(); touched = NULL; step++; pass++; if (used > TABLE * 3 / 4) clear_table(); }
 
 /* 0x4fe710 draws the 3D layer: late update (camera, visibility, matrices of all objects), then 0x5232a0 draws the scene */
 static void scene_layer(void)
