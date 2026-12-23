@@ -13,5 +13,6 @@ packaging/appimage/collect-wine.sh .work/ge/unpacked/GE-Proton*-x86_64 "$P/$(bas
 cp -r launcher "$P/"; rm -rf "$P/launcher/__pycache__"; cp VERSION LICENSE README.md "$P/"; cp build/{dinput8.dll,d3input,libSDL2-2.0.so.0} "$P/build/"
 cp packaging/third-party.md launcher/fonts/{OFL,D3Symbols-LICENSE}.txt "$A/usr/share/doc/third-party/"
 cp packaging/appimage/AppRun packaging/appimage/setup.py packaging/appimage/daytona3-loader.desktop "$A/"; cp launcher/icon.svg "$A/daytona3-loader.svg"; ln -s daytona3-loader.svg "$A/.DirIcon"
-ARCH=x86_64 "$tool" --appimage-extract-and-run --no-appstream "$A" "release/Daytona3-Loader-$v-x86_64.AppImage" 2>&1 | tail -3
+ARCH=x86_64 "$tool" --appimage-extract-and-run --no-appstream "$A" "release/.new.AppImage" 2>&1 | tail -3
+mv -f release/.new.AppImage "release/Daytona3-Loader-$v-x86_64.AppImage"      # the old file may still be running
 (cd release && sha256sum "Daytona3-Loader-$v-x86_64.AppImage" > "Daytona3-Loader-$v-x86_64.AppImage.sha256"); ls -la release
