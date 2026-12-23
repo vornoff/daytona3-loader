@@ -40,7 +40,7 @@ class Backend(QObject):
     changed = Signal(); live = Signal(); menu = Signal(int); learned = Signal(); _ui = Signal(object)
 
     def __init__(self):
-        super().__init__(); self.s = core.load(); self.game = None; self.mon = None; self._devices = []; self._busy = False; self._status = ''; self._problem = ''; self._learn = ''; self._progress = -1.0
+        super().__init__(); self.s = core.load(); self.game = None; self.mon = None; self._devices = []; self._busy = False; self._status = ''; self._problem = ''; self._learn = ''; self._progress = -1.0; self._sure = False
         self._live = [0, 0, 0, 0]; self._runners = [] if core.WIN else core.find_runners(); self.quitting = False
         self._ui.connect(lambda f: f(), Qt.QueuedConnection); self.check()
         self.dev_timer = QTimer(self, interval=4000); self.dev_timer.timeout.connect(self.scan); self.dev_timer.start(); self.scan(); self.start_monitor()
@@ -102,6 +102,7 @@ class Backend(QObject):
             row('resolution', 'choice', f'{tr("native")} ({w} × {h})' if s['resolution'] == 'auto' else s['resolution'].replace('x', ' × '))
             row('fps', 'choice', f'{tr("auto_fps")} ({self.rate_text()})' if s['fps'] == 'auto' else s['fps'] + ' fps')
             for k in ('vrr', 'vsync', 'fullscreen') + (() if core.WIN else ('gamescope',)): toggle(k)
+            slider('volume', 0, 100, f'{s["volume"]} %' if s['volume'] else tr('off'))
         elif page == 'controls':
             slider('rumble', 0, 100, f'{s["rumble"]} %' if s['rumble'] else tr('off')); slider('force', 0, 100, f'{s["force"]} %' if s['force'] else tr('off')); toggle('invert_force')
             slider('deadzone', 0, 40, f'{s["deadzone"]} %'); slider('curve', 10, 30, f'{s["curve"] / 10:.1f}'); slider('range', 40, 100, f'{s["range"]} %'); row('test_rumble', 'action', tr('run'))
@@ -113,7 +114,8 @@ class Backend(QObject):
             if not core.WIN:
                 own = core.bundled_runner(); auto = own or next(iter(self._runners), '')
                 row('runner', 'choice', os.path.basename(s['runner']) or (f'{tr("built_in" if own else "newest")} ({os.path.basename(auto)})' if auto else tr('none')))
-            row('testmenu', 'action', tr('run')); toggle('camera'); row('saves', 'action', tr('open')); row('log', 'action', tr('open')); toggle('diag')
+            row('testmenu', 'action', tr('run')); toggle('camera'); row('saves', 'action', tr('open'))
+            n = core.states_size(); row('clear_states', 'action', tr('again') if self._sure else f'{n / 1e9:.1f} GB' if n else tr('none')); row('log', 'action', tr('open')); toggle('diag')
         return out
 
     @Slot(str, int)
@@ -123,15 +125,15 @@ class Backend(QObject):
         if key == 'resolution': w, h, _ = self.screen(); s[key] = cycle(['auto'] + [r for r in RESOLUTIONS if r != f'{w}x{h}'], s[key])
         elif key == 'fps': s[key] = cycle(['auto'] + RATES, s[key])
         elif key == 'runner': s[key] = cycle([''] + self._runners, s[key])
-        elif key in ('rumble', 'force', 'range', 'deadzone', 'curve'):
-            lo, hi, st = dict(rumble=(0, 100, 10), force=(0, 100, 10), range=(40, 100, 5), deadzone=(0, 40, 1), curve=(10, 30, 1))[key]; s[key] = min(hi, max(lo, s[key] + d * st))
+        elif key in ('volume', 'rumble', 'force', 'range', 'deadzone', 'curve'):
+            lo, hi, st = dict(volume=(0, 100, 5), rumble=(0, 100, 10), force=(0, 100, 10), range=(40, 100, 5), deadzone=(0, 40, 1), curve=(10, 30, 1))[key]; s[key] = min(hi, max(lo, s[key] + d * st))
         elif isinstance(s.get(key), bool): s[key] = not s[key]
         else: return
         self.store()
 
     @Slot(str, float)
     def slide(self, key, frac):
-        lo, hi, st = dict(rumble=(0, 100, 5), force=(0, 100, 5), range=(40, 100, 5), deadzone=(0, 40, 1), curve=(10, 30, 1))[key]
+        lo, hi, st = dict(volume=(0, 100, 5), rumble=(0, 100, 5), force=(0, 100, 5), range=(40, 100, 5), deadzone=(0, 40, 1), curve=(10, 30, 1))[key]
         v = min(hi, max(lo, round((lo + frac * (hi - lo)) / st) * st))
         if v != self.s[key]: self.s[key] = v; self.store()
 
@@ -142,6 +144,10 @@ class Backend(QObject):
         """Actions without a dialog; 'game_folder' is handled by the window."""
         if key == 'test_rumble' and not self.game: self.bg(lambda: subprocess.run([core.input_program(), 'rumble', core.INPUT_INI], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10, **core.NO_WINDOW))
         elif key == 'reset_map': self.s['bindings'] = dict(core.BINDINGS); self.store()
+        elif key == 'clear_states' and not self.game and core.states_size():      # asks once more on the button itself
+            if self._sure: core.clear_states(); self._sure = False
+            else: self._sure = True; QTimer.singleShot(4000, lambda: (setattr(self, '_sure', False), self.changed.emit()))
+            self.changed.emit()
         elif key == 'testmenu' and not self._problem: self.launch(True)
         elif key == 'saves': os.makedirs(core.SAVES, exist_ok=True); QDesktopServices.openUrl(QUrl.fromLocalFile(core.DATA))
         elif key == 'log' and os.path.exists(core.LOG): QDesktopServices.openUrl(QUrl.fromLocalFile(core.LOG))
@@ -239,7 +245,7 @@ class Backend(QObject):
                 if rc and time.time() - t < 20: err = tr('ended_early')
             except core.Problem as e: g.finish(); err = f'{tr(e.key)} {e.detail}'
             except Exception as e: g.finish(); err = f'{tr("error")}: {e}'
-            def done(): self.game = None; self._status = err; self.check(); self.start_monitor(); QTimer.singleShot(12000, lambda: self._status == err and (setattr(self, '_status', ''), self.changed.emit()))
+            def done(): self.game = None; self.s = core.load(); self._status = err; self.check(); self.start_monitor(); QTimer.singleShot(12000, lambda: self._status == err and (setattr(self, '_status', ''), self.changed.emit()))
             self._ui.emit(done)
         self.bg(work)
 

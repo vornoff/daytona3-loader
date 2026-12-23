@@ -51,9 +51,11 @@ launcher refuses other versions before anything is patched.
   Everything can be remapped, including the four gears of an H shifter.
 - **Vibration and force feedback.** The signals for the cabinet's wheel motor become vibration on controllers and
   steering force on wheels, both adjustable.
-- **Pause menu.** Pauses the game at any point, with sound, vibration and the race clock standing still.
+- **Pause menu.** Pauses the game at any point, with sound, vibration and the race clock standing still. All options for
+  display, sound, controls and mapping can be changed there while the game is running.
 - **Save states.** Six slots with preview pictures, one of them for quick save and quick load. A state can be saved and
-  loaded anywhere: in a race, in the menus or on the title screen. States last until the game is closed.
+  loaded anywhere: in a race, in the menus or on the title screen. States stay after
+  the game is closed: start it again days later and go on in the middle of the race.
 - **Saves.** High scores and cabinet settings are kept apart from the game folder and backed up before a start
   whenever they have changed.
 - **Cabinet test menu**, started from the launcher.
@@ -64,8 +66,9 @@ launcher refuses other versions before anything is patched.
 - Force feedback has only been tested with simulated wheels, not with real ones. If the wheel pulls away from the
   centre, turn on *Controls → Invert force feedback*.
 - Pictures between two steps of the game add up to one step (1/60 s) of display latency. For the lowest latency, set
-  *Display → Frame rate* to 60.
-- Save states are lost when the game is closed. Each one takes about 600 MB of disk space until then.
+  *Display & Sound → Frame rate* to 60.
+- Save states need disk space: about 300 to 450 MB each, plus up to about 1 GB of graphics data that all of them share.
+- A new version of the loader may not be able to load the states of an older one.
 - Linked cabinets (multiplayer) are not supported.
 
 ## Installation
@@ -109,10 +112,11 @@ Windows 10 or 11, 64-bit, with a Direct3D 11 graphics card.
 The launcher has five pages:
 
 - **Drive**: start the game; the gauge shows your pedals and steering live.
-- **Display**: resolution, frame rate, VRR, VSync, fullscreen and, on Linux, gamescope.
+- **Display & Sound**: resolution, frame rate, VRR, VSync, fullscreen, volume and, on Linux, gamescope.
 - **Controls**: strength of vibration and force feedback, dead zone, steering curve and range.
 - **Mapping**: select a function, then press a button or move an axis or pedal.
-- **System**: game folder, GE-Proton (Linux), cabinet test menu, camera, saves, log and diagnostics.
+- **System**: game folder, GE-Proton (Linux), cabinet test menu, camera, saves, deleting save states, log and
+  diagnostics.
 
 ### Default controls
 
@@ -133,10 +137,19 @@ has the focus.
 
 ### Pause menu and save states
 
-Esc or the Share button opens the pause menu: *Continue*, *Save state*, *Load state* and *Quit game*. Choose with the
+Esc or the Share button opens the pause menu: *Continue*, *Save state*, *Load state*, *Options* and *Quit game*. Choose with the
 d-pad, the left stick or the arrow keys, confirm with A (cross) or Enter, go back with B (circle) or Esc. With a wheel,
 steer to choose, confirm with the accelerator and go back with the brake; assign a button to *Mapping → Pause menu*
 first.
+
+*Options* has the same settings as the launcher, except for the game folder. Left and right change a value, L1 and R1
+(Page Up and Page Down) change the page. Everything takes effect at once, only resolution, gamescope and camera need a
+restart; *Restart the game now* appears when one of them was changed. The launcher keeps the changes. To map a function,
+select it and press the new button or key, or move the axis or pedal; Delete clears it.
+
+Save states are kept in the folder *System → Open saves*. A state that was saved with another resolution can be loaded
+too; the game then runs in the resolution of the state. Loading takes 3 to 4 seconds after a new start and less than 2
+seconds later on.
 
 The game goes on right after a state was loaded, so be ready to steer. While data is loading, saving is not possible;
 the game says so, just try again a moment later. High scores and cabinet settings on disk are not reset by loading a
@@ -153,7 +166,7 @@ the *Mapping* page.
 | without VRR | *Frame rate: Like the screen*, *VRR: Off*, *VSync: On* |
 | slow graphics card | *Frame rate: 60* or a lower resolution |
 
-If VRR does not work on your Linux desktop, try *Display → gamescope*.
+If VRR does not work on your Linux desktop, try *Display & Sound → gamescope*.
 
 ### Cabinet test menu
 

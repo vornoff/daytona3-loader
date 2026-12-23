@@ -196,6 +196,7 @@ void record_play(void)
 void record_write(void *res, const void *data, DWORD size) { write_now(res, data, size); }
 void record_begin(void) { len = 0; recording = ctx != NULL; }
 void record_end(void) { recording = 0; }
+int record_on(void) { return ctx != NULL; }
 DWORD record_size(void) { return len * 4; }
 
 void record_init(ID3D11DeviceContext *c)

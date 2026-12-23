@@ -4,6 +4,7 @@
 #include <windows.h>
 #include <d3d11.h>
 #include <dxgi.h>
+#include "state.h"
 #include "loader.h"
 
 static void *hook_vt(void *obj, int slot, void *fn)
@@ -30,11 +31,8 @@ static void wait_until(LONGLONG t)
 static float alpha_at(LONGLONG t) { float a = (float)(t - step_t) / step_len; return shown_alpha = a < 0 ? 0 : a > 1 ? 1 : a; }
 
 /* replaces the call of 0x4fe520 that draws a frame */
-static void draw_frame(void)
-{
-    interp_begin(alpha_at(pic_t)); record_begin();
-    ((void (*)(void))0x4fe520)();
-}
+__attribute__((used)) static void begin_picture(void) { interp_begin(alpha_at(pic_t)); record_begin(); }
+__attribute__((naked)) static void draw_frame(void) { __asm__("call _begin_picture\n\t movl $0x4fe520,%eax\n\t jmp *%eax"); }      /* nothing of this DLL may stay on the stack, see state.c */
 
 static HRESULT(WINAPI *real_present)(IDXGISwapChain *, UINT, UINT);
 static DWORD pictures, steps, stat_t;
@@ -70,7 +68,6 @@ static HRESULT WINAPI my_present(IDXGISwapChain *sc, UINT sync, UINT flags)
         DWORD ms = GetTickCount(); if (!stat_t) stat_t = ms;
         if (ms - stat_t >= 5000) { d3log("steps %.2f/s, pictures %.2f/s, record %lu bytes", steps * 1000.0 / (ms - stat_t), pictures * 1000.0 / (ms - stat_t), record_size()); steps = pictures = 0; stat_t = ms; }
     }
-    state_frame();
     switch (menu_step(sc)) { case 2: step_t = 0; return S_OK; case 1: step_t = 0; }
     (void)sync; if (!cfg.limiter) return show(sc, flags);
     t = now(); if (!step_t || t > step_t + step_len * 4) step_t = pic_t = t;          /* start, or a long pause (loading) */
@@ -85,7 +82,7 @@ static HRESULT WINAPI my_present(IDXGISwapChain *sc, UINT sync, UINT flags)
 
 /* ---- window ----
  * Fullscreen is a borderless window over the whole monitor; the render size may differ, DXGI then scales the picture. */
-static WNDPROC game_proc;
+static WNDPROC game_proc; HWND game_window; static int fullscreen_now;
 static LRESULT CALLBACK window_proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
 {
     if (m == WM_CLOSE || (m == WM_SYSKEYDOWN && wp == VK_F4)) { shm->quit = 1; ExitProcess(0); }
@@ -97,7 +94,7 @@ static LRESULT CALLBACK window_proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
 static void setup_window(HWND w)
 {
     MONITORINFO mi; RECT r; LONG style;
-    game_proc = (WNDPROC)SetWindowLongPtrA(w, GWLP_WNDPROC, (LONG_PTR)window_proc);
+    game_window = w; fullscreen_now = cfg.fullscreen; if (!game_proc) game_proc = (WNDPROC)SetWindowLongPtrA(w, GWLP_WNDPROC, (LONG_PTR)window_proc);
     mi.cbSize = sizeof(mi); GetMonitorInfoA(MonitorFromWindow(w, MONITOR_DEFAULTTOPRIMARY), &mi);
     if (cfg.fullscreen) { style = WS_POPUP | WS_VISIBLE; r = mi.rcMonitor; }
     else {
@@ -121,14 +118,15 @@ static HRESULT WINAPI my_createsc(IDXGIFactory *f, IUnknown *dev, DXGI_SWAP_CHAI
     /* flip model with tearing allowed: the only windowed mode with variable refresh rate on Windows */
     n.Windowed = TRUE; n.BufferDesc.RefreshRate.Numerator = n.BufferDesc.RefreshRate.Denominator = 0; n.BufferDesc.Scaling = DXGI_MODE_SCALING_UNSPECIFIED;
     n.SampleDesc.Count = 1; n.SampleDesc.Quality = 0; n.BufferCount = 3; n.SwapEffect = 4 /* FLIP_DISCARD */; n.Flags = 0x800 /* ALLOW_TEARING */;
-    tearing = 1; hr = real_createsc(f, dev, &n, out);
-    if (FAILED(hr)) { tearing = 0; n.Flags = 0; hr = real_createsc(f, dev, &n, out); }
-    if (FAILED(hr)) { n = *d; n.Windowed = TRUE; hr = real_createsc(f, dev, &n, out); }
+    tearing = 1; hr = real_createsc(f, wrap_real(dev), &n, out);
+    if (FAILED(hr)) { tearing = 0; n.Flags = 0; hr = real_createsc(f, wrap_real(dev), &n, out); }
+    if (FAILED(hr)) { n = *d; n.Windowed = TRUE; hr = real_createsc(f, wrap_real(dev), &n, out); }
     d3log("  -> %08lx, effect %d, tearing %d", hr, n.SwapEffect, tearing);
     IDXGIFactory_MakeWindowAssociation(f, d->OutputWindow, DXGI_MWA_NO_ALT_ENTER | DXGI_MWA_NO_WINDOW_CHANGES);
-    if (SUCCEEDED(hr) && (o = hook_vt(*out, 8, my_present))) real_present = o;
+    if (SUCCEEDED(hr)) { real_present = (*(void ***)*out)[8]; state_present((void *)my_present); }
     if (SUCCEEDED(hr)) hook_vt(*out, 15, my_output);
     if (SUCCEEDED(hr) && (o = hook_vt(*out, 10, my_fullscreen))) (void)o;
+    if (SUCCEEDED(hr)) *out = wrap_single(K_SWAP, *out);
     return hr;
 }
 
@@ -151,9 +149,9 @@ static HRESULT WINAPI my_create(IDXGIAdapter *a, D3D_DRIVER_TYPE t, HMODULE m, U
         }
         IDXGIDevice_Release(dx);
     }
-    if (ctx && *ctx) state_device(*dev, *ctx);
     if ((smooth || cfg.width * 9 != cfg.height * 16) && ctx && *ctx) { record_shape(cfg.width, cfg.height); record_init(*ctx); }
     if (cfg.diag) { if ((o = hook_vt(*dev, 5, my_tex2d))) real_tex2d = o; }
+    *dev = wrap_single(K_DEVICE, *dev); if (ctx && *ctx) *ctx = wrap_single(K_CONTEXT, *ctx);
     return hr;
 }
 
@@ -166,43 +164,72 @@ __attribute__((naked)) static void aspect_hook(void)
 }
 
 static float fw, fh; static const float *pw = &fw, *ph = &fh;
+static void shape_hooks(void)      /* pictures that are not 16:9 */
+{
+    static int done; unsigned char call[8] = { 0xE8, 0, 0, 0, 0, 0x90, 0x90, 0x90 }; real_aspect = (float)cfg.width / cfg.height;
+    if (done || cfg.width * 9 == cfg.height * 16) return;
+    done = 1; scene_init(); *(DWORD *)(call + 1) = (DWORD)aspect_hook - 0x731478 - 5; patch(0x731478, call, 8);
+}
+static void set_resolution(void)
+{
+    /* pairs "push height; push width": render targets (0x42a540), window (0x4dbac0), and others */
+    static const DWORD pairs[][2] = {
+        {0x42b339,0x42b33e},{0x42b37a,0x42b385},{0x42b453,0x42b458},{0x42b497,0x42b4a2},{0x42b574,0x42b579},{0x42b7b2,0x42b7b7},{0x42b892,0x42b897},
+        {0x42b972,0x42b977},{0x42ba52,0x42ba57},{0x42c160,0x42c165},{0x42c323,0x42c328},{0x42c79f,0x42c7a4},{0x42c7e6,0x42c7f1},{0x42c890,0x42c89b},
+        {0x4dbb52,0x4dbb57} };
+    static int w = 1920, h = 1080; int i, ok = 1; const float *a = &fw; unsigned char fld[7] = { 0xD9, 0x05, 0, 0, 0, 0, 0xC3 };
+    /* The game lowers the scene width when a frame takes longer than 16.6 ms. With the pacing above every frame does, so
+     * the width is fixed: 0x517b70 / 0x517b90 return maximum and minimum as float. */
+    fw = (float)cfg.width; fh = (float)cfg.height; memcpy(fld + 2, &a, 4); patch(0x517b70, fld, 7); patch(0x517b90, fld, 7); patch(0x42afc2 + 6, &cfg.width, 4);
+    if (cfg.width == w && cfg.height == h) return;
+    for (i = 0; i < (int)(sizeof(pairs) / sizeof(pairs[0])); i++) ok &= *(BYTE *)pairs[i][0] == 0x68 && *(int *)(pairs[i][0] + 1) == h && *(BYTE *)pairs[i][1] == 0x68 && *(int *)(pairs[i][1] + 1) == w;
+    if (!ok) { d3log("resolution: unexpected code, staying at %dx%d", w, h); return; }
+    for (i = 0; i < (int)(sizeof(pairs) / sizeof(pairs[0])); i++) { patch(pairs[i][0] + 1, &cfg.height, 4); patch(pairs[i][1] + 1, &cfg.width, 4); }
+    /* scene viewport inside the render targets and the matching texture scale */
+    patch(0x42afcc + 6, &cfg.height, 4); patch(0x43fc5d + 4, &pw, 4); patch(0x444116 + 4, &pw, 4); patch(0x444141 + 4, &ph, 4);
+    w = cfg.width; h = cfg.height; d3log("resolution patched: %dx%d", w, h);
+}
+/* A state continues in the resolution it was saved in; the system scales the picture to the window. All references to
+ * the back buffer must be gone. */
+int video_resize(int w, int h)
+{
+    IDXGISwapChain *sc = wrap_real((void *)PROXY_SWAP); ID3D11DeviceContext *c = wrap_real((void *)PROXY_CONTEXT); HRESULT hr; if (w == cfg.width && h == cfg.height) return 1;
+    ID3D11DeviceContext_ClearState(c); ID3D11DeviceContext_Flush(c); hr = IDXGISwapChain_ResizeBuffers(sc, 0, w, h, DXGI_FORMAT_UNKNOWN, tearing ? 0x800 : 0); d3log("resolution of the state: %dx%d -> %08lx", w, h, hr); if (FAILED(hr)) return 0;
+    cfg.width = w; cfg.height = h; menu_reset(); shape_hooks(); set_resolution(); if (smooth || w * 9 != h * 16 || record_on()) { record_shape(w, h); record_init(c); }
+    return 1;
+}
+void screen_size(int *w, int *h, int *hz)
+{
+    DEVMODEA dm; memset(&dm, 0, sizeof(dm)); dm.dmSize = sizeof(dm); if (!EnumDisplaySettingsA(NULL, ENUM_CURRENT_SETTINGS, &dm)) { dm.dmPelsWidth = 1920; dm.dmPelsHeight = 1080; dm.dmDisplayFrequency = 60; }
+    *w = dm.dmPelsWidth; *h = dm.dmPelsHeight; if (hz) *hz = dm.dmDisplayFrequency;
+}
+static void set_rate(void)
+{
+    int w, h; cfg.fps = cfg.fps_set; if (cfg.fps <= 0) { screen_size(&w, &h, &cfg.fps); if (cfg.vrr) cfg.fps -= cfg.fps / 40; }      /* with VRR a little below the display rate */
+    if (cfg.fps < 60) cfg.fps = 60;
+    if (cfg.fps > 480) cfg.fps = 480;
+    step_len = qpf / 60; pic_len = qpf / cfg.fps;
+}
+/* the pause menu has changed frame rate, VRR or window; the game stands still in Present */
+void video_apply(void)
+{
+    int s;
+    set_rate(); s = cfg.limiter && cfg.fps > 66;
+    if (s && !smooth) { DWORD rel = (DWORD)draw_frame - 0x4dc5b3 - 5; ID3D11DeviceContext *c = wrap_real((void *)PROXY_CONTEXT); patch(0x4dc5b3 + 1, &rel, 4); interp_init(); scene_init(); if (!record_on()) { record_shape(cfg.width, cfg.height); record_init(c); } }
+    if (!s && smooth) { DWORD rel = 0x4fe520 - 0x4dc5b3 - 5; patch(0x4dc5b3 + 1, &rel, 4); interp_off(); }
+    smooth = s; step_t = 0; if (cfg.fullscreen != fullscreen_now) setup_window(game_window);
+    d3log("options: %d pictures, vsync %d, fullscreen %d", smooth ? cfg.fps : 60, cfg.vsync, cfg.fullscreen);
+}
 void video_init(void)
 {
     LARGE_INTEGER f; void **iat = (void **)0x115b5e4, *fn = my_create;
     QueryPerformanceFrequency(&f); qpf = f.QuadPart;
     timer = CreateWaitableTimerExA(NULL, NULL, 2 /* high resolution */, TIMER_ALL_ACCESS); if (!timer) timer = CreateWaitableTimerA(NULL, FALSE, NULL);
-    if (cfg.fps <= 0) { DEVMODEA dm; memset(&dm, 0, sizeof(dm)); dm.dmSize = sizeof(dm); if (EnumDisplaySettingsA(NULL, ENUM_CURRENT_SETTINGS, &dm)) cfg.fps = dm.dmDisplayFrequency; if (cfg.vrr) cfg.fps -= cfg.fps / 40; }   /* display rate; with VRR a little below it */
-    if (cfg.fps < 60) cfg.fps = 60;
-    if (cfg.fps > 480) cfg.fps = 480;
-    step_len = qpf / 60; pic_len = qpf / cfg.fps; smooth = cfg.limiter && cfg.fps > 66;
-    if (smooth) { DWORD rel = (DWORD)draw_frame - 0x4dc5b3 - 5; patch(0x4dc5b3 + 1, &rel, 4); interp_init(); }
-    if (smooth || cfg.width * 9 != cfg.height * 16) scene_init();
-    if (cfg.width * 9 != cfg.height * 16) {
-        unsigned char call[8] = { 0xE8, 0, 0, 0, 0, 0x90, 0x90, 0x90 }; *(DWORD *)(call + 1) = (DWORD)aspect_hook - 0x731478 - 5;
-        real_aspect = (float)cfg.width / cfg.height; patch(0x731478, call, 8);
-    }
+    set_rate(); smooth = cfg.limiter && cfg.fps > 66;
+    if (smooth) { DWORD rel = (DWORD)draw_frame - 0x4dc5b3 - 5; patch(0x4dc5b3 + 1, &rel, 4); interp_init(); scene_init(); }
+    shape_hooks();
     d3log("60 logic steps per second, %d pictures", smooth ? cfg.fps : 60);
     if (cfg.limiter) { static const unsigned char skip[6] = { 0x90, 0xE9, 0x60, 1, 0, 0 }; patch(0x6b62e6, skip, 6); }   /* the engine's own 60 Hz sleep after Present */
     real_create = *iat; patch((DWORD)iat, &fn, 4);
-    /* The game lowers the scene width when a frame takes longer than 16.6 ms. With the pacing below every frame does, so
-     * the width is fixed: 0x517b70 / 0x517b90 return maximum and minimum as float. */
-    {
-        static float w; const float *a = &w; unsigned char fld[7] = { 0xD9, 0x05, 0, 0, 0, 0, 0xC3 };
-        w = (float)cfg.width; memcpy(fld + 2, &a, 4); patch(0x517b70, fld, 7); patch(0x517b90, fld, 7); patch(0x42afc2 + 6, &cfg.width, 4);
-    }
-    if (cfg.width != 1920 || cfg.height != 1080) {
-        /* pairs "push height; push width": render targets (0x42a540), window (0x4dbac0), and others */
-        static const DWORD pairs[][2] = {
-            {0x42b339,0x42b33e},{0x42b37a,0x42b385},{0x42b453,0x42b458},{0x42b497,0x42b4a2},{0x42b574,0x42b579},{0x42b7b2,0x42b7b7},{0x42b892,0x42b897},
-            {0x42b972,0x42b977},{0x42ba52,0x42ba57},{0x42c160,0x42c165},{0x42c323,0x42c328},{0x42c79f,0x42c7a4},{0x42c7e6,0x42c7f1},{0x42c890,0x42c89b},
-            {0x4dbb52,0x4dbb57} };
-        int i, ok = 1;
-        for (i = 0; i < (int)(sizeof(pairs) / sizeof(pairs[0])); i++) ok &= *(BYTE *)pairs[i][0] == 0x68 && *(DWORD *)(pairs[i][0] + 1) == 1080 && *(BYTE *)pairs[i][1] == 0x68 && *(DWORD *)(pairs[i][1] + 1) == 1920;
-        if (!ok) { d3log("resolution: unexpected code, staying at 1920x1080"); return; }
-        for (i = 0; i < (int)(sizeof(pairs) / sizeof(pairs[0])); i++) { patch(pairs[i][0] + 1, &cfg.height, 4); patch(pairs[i][1] + 1, &cfg.width, 4); }
-        /* scene viewport inside the render targets and the matching texture scale */
-        fw = (float)cfg.width; fh = (float)cfg.height;
-        patch(0x42afcc + 6, &cfg.height, 4); patch(0x43fc5d + 4, &pw, 4); patch(0x444116 + 4, &pw, 4); patch(0x444141 + 4, &ph, 4);
-        d3log("resolution patched: %dx%d", cfg.width, cfg.height);
-    }
+    set_resolution();
 }

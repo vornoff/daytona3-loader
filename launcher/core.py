@@ -10,8 +10,9 @@
 The game folder is only read. The game runs in a folder of its own that links to the game files:
   <data>/runtime/Daytona        copy of Daytona.exe, loader DLL, settings; links to everything else
   <data>/saves/{GameData,ShellData}   the files the game writes (high scores, operator settings, logs)
+  <data>/saves/states                 save states: slotN.d3s and the data they share, store.bin and store.idx
 """
-import glob, hashlib, json, os, re, shutil, signal, subprocess, sys, tarfile, threading, time, urllib.request, zipfile
+import glob, hashlib, json, os, re, shutil, signal, struct, subprocess, sys, tarfile, threading, time, urllib.request, zipfile
 
 WIN = os.name == 'nt'
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -26,13 +27,15 @@ else:
     DATA = os.path.join(os.environ.get('XDG_DATA_HOME') or os.path.join(HOME, '.local/share'), 'daytona3-loader')
 SETTINGS, INPUT_INI = os.path.join(CONFIG, 'settings.json'), os.path.join(CONFIG, 'input.ini')
 SAVES, RUNTIME, PREFIX, LOG = (os.path.join(DATA, n) for n in ('saves', 'runtime', 'prefix', 'last-run.log'))
+STATES = os.path.join(SAVES, 'states')
 EXE_SHA256 = '9464f87f650bb17cf551ce5e956a5fe5605881d7d5f55d6d14abcfc5c1d81ae4'
 GE_NAME = 'GE-Proton11-12-x86_64'
 GE_URL = 'https://github.com/GloriousEggroll/proton-ge-custom/releases/download/GE-Proton11-12/' + GE_NAME
 MIN_GE = (11, 0)
+STATE_VERSION = 3
 
 DEFAULTS = dict(game='', resolution='auto', fps='auto', vrr=True, vsync=False, fullscreen=True, gamescope=False, camera=False,
-                runner='', rumble=100, force=70, invert_force=False, deadzone=8, curve=14, range=100, diag=False)
+                runner='', volume=100, rumble=100, force=70, invert_force=False, deadzone=8, curve=14, range=100, diag=False)
 FUNCTIONS = ['steer_left', 'steer_right', 'gas', 'brake', 'start', 'view1', 'view2', 'view3', 'view4', 'gear_up', 'gear_down',
              'gear1', 'gear2', 'gear3', 'gear4', 'menu', 'quick_save', 'quick_load', 'quit']
 BINDINGS = dict(steer_left='pad:leftx-,key:0x25,joy:*:a0-', steer_right='pad:leftx+,key:0x27,joy:*:a0+',
@@ -70,10 +73,29 @@ def save(s):
     write_atomic(SETTINGS, json.dumps(s, indent=2, ensure_ascii=False) + '\n'); write_input(s)
 
 
-def write_input(s):
-    lines = ['# written by the launcher', f'deadzone={s["deadzone"] / 100}', f'curve={s["curve"] / 10}', f'range={s["range"] / 100}',
-             f'rumble={s["rumble"] / 100}', f'force={s["force"] / 100}', f'invert_force={int(s["invert_force"])}']
-    write_atomic(INPUT_INI, '\n'.join(lines + [f'{k}={v}' for k, v in s['bindings'].items()]) + '\n')
+def options(s):
+    """Everything the pause menu (loader/options.c) and the input program need, as texts."""
+    return {**{k: str(int(s[k]) if isinstance(s[k], bool) else s[k]) for k in DEFAULTS if k not in ('game', 'runner') and not (WIN and k == 'gamescope')}, **s['bindings']}
+
+
+def write_input(s, path=INPUT_INI): write_atomic(path, '# written by the launcher\n' + ''.join(f'{k}={v}\n' for k, v in options(s).items()))
+
+
+def take_options(path, before):
+    """Takes over what was changed in the pause menu."""
+    try:
+        with open(path, encoding='utf-8', errors='replace') as f: new = dict(l.rstrip('\n').split('=', 1) for l in f if '=' in l and l[0] != '#')
+    except OSError: return
+    diff = {k: v for k, v in new.items() if before.get(k, v) != v}
+    if not diff: return
+    s = load()
+    for k, v in diff.items():
+        if k in s['bindings']: s['bindings'][k] = v
+        elif k in DEFAULTS and k not in ('game', 'runner'):
+            t = type(DEFAULTS[k])
+            try: s[k] = v == '1' if t is bool else t(v)
+            except ValueError: pass
+    save(s)
 
 
 # ---------------------------------------------------------------- game folder
@@ -239,6 +261,43 @@ def backup_saves():
     for p in old[:-9]: os.remove(p)
 
 
+# ---------------------------------------------------------------- save states (formats: loader/state.c, loader/pack.c)
+def states_size():
+    try: return sum(e.stat().st_size for e in os.scandir(STATES))
+    except OSError: return 0
+
+
+def clear_states():
+    for f in glob.glob(os.path.join(glob.escape(STATES), 'slot*.d3s')) + glob.glob(os.path.join(glob.escape(STATES), 'store.*')): os.remove(f)
+
+
+def tidy_states(limit=1 << 30):
+    """Rewrites the shared store without the parts that no state needs any more, if they take more than "limit" bytes."""
+    ent, idx, dat = struct.Struct('<16sqII'), os.path.join(STATES, 'store.idx'), os.path.join(STATES, 'store.bin')
+    for f in glob.glob(os.path.join(glob.escape(STATES), '*.tmp')): os.remove(f)
+    if not os.path.isfile(idx): return
+    used = set()
+    for p in glob.glob(os.path.join(glob.escape(STATES), 'slot*.d3s')):
+        with open(p, 'rb') as f:
+            h = f.read(64)
+            if len(h) < 64 or struct.unpack_from('<I', h)[0] != 0x53334433: return
+            if struct.unpack_from('<I', h, 4)[0] != STATE_VERSION: continue
+            n, at = struct.unpack_from('<II', h, 36); f.seek(at); k = f.read(n * 16)
+            if len(k) != n * 16: return
+            used.update(k[i:i + 16] for i in range(0, len(k), 16))
+    with open(idx, 'rb') as f: raw = f.read()
+    entries = [ent.unpack_from(raw, i) for i in range(0, len(raw) - ent.size + 1, ent.size)]
+    if sum(e[3] for e in entries if e[0] not in used) <= (limit if used else 0): return
+    pos = 0
+    with open(dat, 'rb') as src, open(dat + '.tmp', 'wb') as out, open(idx + '.tmp', 'wb') as oi:
+        for k, at, n, m in entries:
+            if k not in used: continue
+            src.seek(at); b = src.read(m)
+            if len(b) != m: return
+            out.write(b); oi.write(ent.pack(k, pos, n, m)); pos += m
+    os.replace(idx + '.tmp', idx + '.new'); os.remove(idx); os.replace(dat + '.tmp', dat); os.replace(idx + '.new', idx)
+
+
 def prepare_runtime(s):
     game = s['game']; check_game(game)
     for f in ('dinput8.dll', 'd3input.exe' if WIN else 'd3input'):
@@ -250,6 +309,7 @@ def prepare_runtime(s):
             tmp = own + '.new'; shutil.rmtree(tmp, ignore_errors=True)
             shutil.copytree(os.path.join(game, d), tmp, ignore=shutil.ignore_patterns('debug.txt', '.shaders')); os.rename(tmp, own)
         link(own, os.path.join(RUNTIME, d))
+    os.makedirs(STATES, exist_ok=True); tidy_states(); link(STATES, os.path.join(rd, 'states'))
     backup_saves()
     ini = os.path.join(SAVES, 'GameData', 'config.ini')                  # the cabinet's photo camera, off unless wanted
     if os.path.isfile(ini):
@@ -258,7 +318,7 @@ def prepare_runtime(s):
     for e in os.scandir(game):
         if e.name not in ('Daytona', 'GameData', 'ShellData') and e.is_dir(): link(e.path, os.path.join(RUNTIME, e.name))
     for e in os.scandir(os.path.join(game, 'Daytona')):
-        if e.name == 'Daytona.exe' or SKIP.match(e.name): continue
+        if e.name in ('Daytona.exe', 'states') or SKIP.match(e.name): continue
         link(e.path, os.path.join(rd, e.name))
     shutil.copyfile(os.path.join(game, 'Daytona', 'Daytona.exe'), os.path.join(rd, 'Daytona.exe'))
     shutil.copyfile(os.path.join(BUILD, 'dinput8.dll'), os.path.join(rd, 'dinput8.dll'))
@@ -281,18 +341,18 @@ NO_WINDOW = dict(creationflags=0x08000000) if WIN else {}
 class Game:
     """A running game: start(), then wait(); stop() ends it."""
     def __init__(self, settings, test=False, display=None):
-        self.s, self.test, self.display, self.proc, self.inp = settings, test, display, None, None
+        self.s, self.test, self.display, self.proc, self.inp = settings, test, display, None, None; self.stopped, self.status, self.opts = False, lambda key: None, ''
 
     def start(self, status=lambda key: None):
-        s = self.s; status('preparing'); run = None
+        s = self.s; self.status = status; status('preparing'); run = None
         if not WIN: run = runner(s)
         check_game(s['game'])
         if not WIN:
             if not os.path.isfile(os.path.join(PREFIX, 'system.reg')): status('first_start')
             prepare_prefix(run)
-        rd = prepare_runtime(s); write_input(s); self.log = open(LOG, 'w', encoding='utf-8', errors='replace'); shm = os.path.join(rd, 'd3-input.bin')
-        with open(shm, 'wb') as f: f.write(bytes(256))
-        self.inp = subprocess.Popen([input_program(), 'run', shm, INPUT_INI], stdin=subprocess.DEVNULL, stdout=self.log, stderr=self.log, env=None if WIN else lib_env(), **NO_WINDOW)
+        rd = prepare_runtime(s); self.opts = os.path.join(rd, 'd3options.ini'); self.given = options(s); write_input(s, self.opts); self.log = open(LOG, 'w', encoding='utf-8', errors='replace'); shm = os.path.join(rd, 'd3-input.bin')
+        with open(shm, 'wb') as f: f.write(bytes(512))
+        self.inp = subprocess.Popen([input_program(), 'run', shm, self.opts], stdin=subprocess.DEVNULL, stdout=self.log, stderr=self.log, env=None if WIN else lib_env(), **NO_WINDOW)
         args = ['Daytona.exe'] + (['-t'] if self.test else [])
         if WIN: self.proc = subprocess.Popen([os.path.join(rd, args[0])] + args[1:], cwd=rd, stdout=self.log, stderr=self.log)
         else:
@@ -307,9 +367,16 @@ class Game:
         status('running')
 
     def wait(self):
-        try: rc = self.proc.wait()
-        finally: self.finish()
-        return rc
+        while True:
+            try: rc = self.proc.wait()
+            finally: self.finish()
+            if self.stopped or not self.restart_wanted(): return rc
+            new = load(); self.s = {**new, 'game': self.s['game'], 'runner': self.s['runner']}; self.start(self.status)      # "Restart the game now" in the pause menu
+
+    def restart_wanted(self):
+        try:
+            with open(os.path.join(RUNTIME, 'Daytona', 'd3-input.bin'), 'rb') as f: f.seek(268); return f.read(4) == b'\1\0\0\0'
+        except OSError: return False
 
     def finish(self):
         if self.inp and self.inp.poll() is None:
@@ -322,11 +389,10 @@ class Game:
             if os.path.isfile(own): self.log.write('\n---- d3loader.log\n' + open(own, encoding='utf-8', errors='replace').read())
             self.log.close()
         except (OSError, ValueError): pass
-        for f in glob.glob(os.path.join(glob.escape(RUNTIME), 'Daytona', 'd3state-*.tmp')):      # left over when the game was killed
-            try: os.remove(f)
-            except OSError: pass
+        if self.opts: take_options(self.opts, self.given); self.opts = ''
 
     def stop(self):
+        self.stopped = True
         if not self.proc or self.proc.poll() is not None: return
         if WIN: self.proc.terminate()
         else:

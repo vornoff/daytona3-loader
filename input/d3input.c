@@ -11,7 +11,8 @@
  *   pad:BUTTON  pad:AXIS+  pad:AXIS-  pad:lefttrigger       any controller known to SDL
  *   joy:GUID:b3  joy:GUID:h0u  joy:GUID:a0+  joy:GUID:a0-  joy:GUID:a2~  joy:GUID:a2~-    raw joystick, GUID or *;
  *                                                             "~" = whole travel from -1 to 1 (pedal), "~-" = reversed
- *   key:0x26                                                Windows virtual key code, read by the game window */
+ *   key:0x26                                                Windows virtual key code, read by the game window
+ * Units in the INI are those of the launcher: deadzone, range, rumble and force in percent, curve in tenths. */
 #ifdef _WIN32
 #include <windows.h>
 #else
@@ -28,10 +29,7 @@
 #include "../loader/shared.h"
 
 enum { F_LEFT, F_RIGHT, F_GAS, F_BRAKE, F_BUTTON, F_COUNT = F_BUTTON + B_COUNT };
-static const char *const fname[F_COUNT] = { "steer_left", "steer_right", "gas", "brake", "start", "view1", "view2", "view3", "view4", "gear1", "gear2", "gear3", "gear4", "gear_up", "gear_down", "quit", "menu", "quick_save", "quick_load" };
-static const char *const fdef[F_COUNT] = {
-    "pad:leftx-,key:0x25,joy:*:a0-", "pad:leftx+,key:0x27,joy:*:a0+", "pad:righttrigger,pad:a,key:0x26,joy:*:a2~-", "pad:lefttrigger,pad:x,key:0x28,joy:*:a3~-",
-    "pad:start,key:0x0D", "pad:dpup,key:0x31", "pad:dpdown,key:0x32", "pad:dpleft,key:0x33", "pad:dpright,key:0x34", "", "", "", "", "pad:rightshoulder,key:0x41", "pad:leftshoulder,key:0x5A", "", "pad:back,key:0x1B", "key:0x74", "key:0x77" };
+static const struct { const char *name, *def; } func_[F_COUNT] = { D3_BINDINGS };
 
 typedef struct { int kind, code, mode; char guid[33]; } source;     /* kind: 0 pad button, 1 pad axis, 2 joy button, 3 joy hat, 4 joy axis, 5 key */
 #define MAXSRC 8
@@ -65,19 +63,19 @@ static int parse(source *o, char *t)
 static void bind_(int f, const char *list)
 {
     char b[512], *t, *n; snprintf(b, sizeof(b), "%s", list); nsrc[f] = 0;
-    for (t = b; t; t = n) { n = strchr(t, ','); if (n) *n++ = 0; t = trim(t); if (*t && nsrc[f] < MAXSRC) { if (parse(&src[f][nsrc[f]], t)) nsrc[f]++; else fprintf(stderr, "d3input: unknown source \"%s\" for %s\n", t, fname[f]); } }
+    for (t = b; t; t = n) { n = strchr(t, ','); if (n) *n++ = 0; t = trim(t); if (*t && nsrc[f] < MAXSRC) { if (parse(&src[f][nsrc[f]], t)) nsrc[f]++; else fprintf(stderr, "d3input: unknown source \"%s\" for %s\n", t, func_[f].name); } }
 }
 static void load(const char *path)
 {
     char l[600], *v, *k; int i; FILE *f = path ? fopen(path, "r") : NULL;
-    for (i = 0; i < F_COUNT; i++) bind_(i, fdef[i]);
+    for (i = 0; i < F_COUNT; i++) bind_(i, func_[i].def);
     if (!f) return;
     while (fgets(l, sizeof(l), f)) {
         k = trim(l); if (*k == '#' || *k == ';' || *k == '[' || !(v = strchr(k, '='))) continue;
         *v++ = 0; k = trim(k); v = trim(v);
-        for (i = 0; i < F_COUNT; i++) if (!strcmp(k, fname[i])) bind_(i, v);
-        if (!strcmp(k, "deadzone")) set.deadzone = atof(v); else if (!strcmp(k, "curve")) set.curve = atof(v); else if (!strcmp(k, "range")) set.range = atof(v);
-        else if (!strcmp(k, "rumble")) set.rumble = atof(v); else if (!strcmp(k, "force")) set.force = atof(v); else if (!strcmp(k, "invert_force")) set.invert_force = atoi(v);
+        for (i = 0; i < F_COUNT; i++) if (!strcmp(k, func_[i].name)) bind_(i, v);
+        if (!strcmp(k, "deadzone")) set.deadzone = atof(v) / 100; else if (!strcmp(k, "curve")) set.curve = atof(v) / 10; else if (!strcmp(k, "range")) set.range = atof(v) / 100;
+        else if (!strcmp(k, "rumble")) set.rumble = atof(v) / 100; else if (!strcmp(k, "force")) set.force = atof(v) / 100; else if (!strcmp(k, "invert_force")) set.invert_force = atoi(v);
     }
     fclose(f);
     if (set.deadzone < 0 || set.deadzone > 0.9) set.deadzone = 0.08;
@@ -213,16 +211,24 @@ static d3_shared *map(const char *path)
 static void on_signal(int s) { (void)s; stop_ = 1; }
 #endif
 
-static unsigned game_nav(void);
-static int run(const char *path)
+static unsigned game_nav(void); static int learn_step(int first, char *o, size_t n);
+static int run(const char *path, const char *ini)
 {
+    uint32_t options, learning = 0, last_learn, test; double testing = 0;
     Uint64 f = SDL_GetPerformanceFrequency(), t0 = SDL_GetPerformanceCounter(), t; motor_state m = { 0 }; double dt, s, w; int i;
     if (!(shm = map(path))) { fprintf(stderr, "d3input: cannot open %s\n", path); return 1; }
     shm->quit = 0; shm->motor = 0; for (i = 0; i < 8; i++) shm->keys[i] = 0;
+    options = shm->options; last_learn = shm->learn; test = shm->test_rumble;
     while (!stop_ && !shm->quit) {
         SDL_Delay(2); t = SDL_GetPerformanceCounter(); dt = (double)(t - t0) / f; t0 = t; if (dt > 0.1) dt = 0.1;
         events(); SDL_JoystickUpdate(); poll_state(shm, dt); shm->nav = game_nav(); shm->in_alive++;
-        motor_step(&m, shm->motor, dt, &s, &w); output(m.force, s, w);
+        /* requests of the pause menu */
+        if (shm->options != options) { options = shm->options; load(ini); }
+        if (shm->learn != last_learn) { last_learn = learning = shm->learn; if (learning) learn_step(1, NULL, 0); }
+        if (learning) { char o[64]; if (learn_step(0, o, sizeof(o))) { for (i = 0; i < 64; i++) shm->learned[i] = o[i]; shm->learn_id = learning; learning = 0; } }
+        if (shm->test_rumble != test) { test = shm->test_rumble; testing = 1.44; }
+        motor_step(&m, shm->motor, dt, &s, &w);
+        if (testing > 0) { int a = testing > 0.72; testing -= dt; output(a ? 0.4 : -0.4, a ? 0.8 : 0, a ? 0 : 0.8); } else output(m.force, s, w);
     }
     output(0, 0, 0); shm->steer = shm->gas = shm->brake = 0; shm->buttons = shm->nav = 0; return 0;
 }
@@ -232,29 +238,33 @@ static void list(void)
     int i; events(); SDL_Delay(300); events();
     for (i = 0; i < MAXDEV; i++) if (dev[i].joy) printf("%s\t%s\t%s\t%s\n", SDL_JoystickName(dev[i].joy), dev[i].guid, dev[i].pad ? "controller" : "joystick", dev[i].haptic ? "force" : SDL_JoystickHasRumble(dev[i].joy) ? "rumble" : "-");
 }
-static int learn(double secs)
+/* 1 when a control was moved, its source is in o then */
+static int learn_step(int first, char *o, size_t len)
 {
-    static Sint16 base[MAXDEV][16]; static Uint8 known[MAXDEV]; Uint32 end; int i, k, n;
-    events(); SDL_Delay(300); events(); end = SDL_GetTicks() + (Uint32)(secs * 1000);
-    while (!stop_ && (Sint32)(end - SDL_GetTicks()) > 0) {
-        SDL_Delay(5); events(); SDL_JoystickUpdate();
-        for (i = 0; i < MAXDEV; i++) {
-            device *d = &dev[i]; if (!d->joy) { known[i] = 0; continue; }
-            if (d->pad) {
-                if (!known[i]) { known[i] = 1; for (k = 0; k < SDL_CONTROLLER_AXIS_MAX; k++) base[i][k] = SDL_GameControllerGetAxis(d->pad, k); }
-                for (k = 0; k < SDL_CONTROLLER_BUTTON_MAX; k++) if (SDL_GameControllerGetButton(d->pad, k)) { printf("pad:%s\n", SDL_GameControllerGetStringForButton(k)); return 0; }
-                for (k = 0; k < SDL_CONTROLLER_AXIS_MAX; k++) if (abs(n = SDL_GameControllerGetAxis(d->pad, k)) > 18000 && abs(n - base[i][k]) > 12000) {
-                    printf("pad:%s%s\n", SDL_GameControllerGetStringForAxis(k), k >= SDL_CONTROLLER_AXIS_TRIGGERLEFT ? "" : n < 0 ? "-" : "+"); return 0; }
-            } else {
-                if (!known[i]) { known[i] = 1; for (k = 0; k < 16; k++) base[i][k] = SDL_JoystickGetAxis(d->joy, k); }
-                for (k = 0; k < SDL_JoystickNumButtons(d->joy); k++) if (SDL_JoystickGetButton(d->joy, k)) { printf("joy:%s:b%d\n", d->guid, k); return 0; }
-                for (k = 0; k < SDL_JoystickNumHats(d->joy); k++) if ((n = SDL_JoystickGetHat(d->joy, k))) { printf("joy:%s:h%d%c\n", d->guid, k, n & SDL_HAT_UP ? 'u' : n & SDL_HAT_DOWN ? 'd' : n & SDL_HAT_LEFT ? 'l' : 'r'); return 0; }
-                for (k = 0; k < 16 && k < SDL_JoystickNumAxes(d->joy); k++) { n = SDL_JoystickGetAxis(d->joy, k);
-                    if (abs(base[i][k]) > 20000) { if (abs(n - base[i][k]) > 24000) { printf("joy:%s:a%d~%s\n", d->guid, k, base[i][k] > 0 ? "-" : ""); return 0; } }      /* rests at one end: pedal */
-                    else if (abs(n - base[i][k]) > 14000) { printf("joy:%s:a%d%c\n", d->guid, k, n < base[i][k] ? '-' : '+'); return 0; } }
-            }
+    static Sint16 base[MAXDEV][16]; static Uint8 known[MAXDEV]; int i, k, n; if (first) { memset(known, 0, sizeof(known)); return 0; }
+    memset(o, 0, len);
+    for (i = 0; i < MAXDEV; i++) {
+        device *d = &dev[i]; if (!d->joy) { known[i] = 0; continue; }
+        if (d->pad) {
+            if (!known[i]) { known[i] = 1; for (k = 0; k < SDL_CONTROLLER_AXIS_MAX; k++) base[i][k] = SDL_GameControllerGetAxis(d->pad, k); }
+            for (k = 0; k < SDL_CONTROLLER_BUTTON_MAX; k++) if (SDL_GameControllerGetButton(d->pad, k)) { snprintf(o, len, "pad:%s", SDL_GameControllerGetStringForButton(k)); return 1; }
+            for (k = 0; k < SDL_CONTROLLER_AXIS_MAX; k++) if (abs(n = SDL_GameControllerGetAxis(d->pad, k)) > 18000 && abs(n - base[i][k]) > 12000) {
+                snprintf(o, len, "pad:%s%s", SDL_GameControllerGetStringForAxis(k), k >= SDL_CONTROLLER_AXIS_TRIGGERLEFT ? "" : n < 0 ? "-" : "+"); return 1; }
+        } else {
+            if (!known[i]) { known[i] = 1; for (k = 0; k < 16; k++) base[i][k] = SDL_JoystickGetAxis(d->joy, k); }
+            for (k = 0; k < SDL_JoystickNumButtons(d->joy); k++) if (SDL_JoystickGetButton(d->joy, k)) { snprintf(o, len, "joy:%s:b%d", d->guid, k); return 1; }
+            for (k = 0; k < SDL_JoystickNumHats(d->joy); k++) if ((n = SDL_JoystickGetHat(d->joy, k))) { snprintf(o, len, "joy:%s:h%d%c", d->guid, k, n & SDL_HAT_UP ? 'u' : n & SDL_HAT_DOWN ? 'd' : n & SDL_HAT_LEFT ? 'l' : 'r'); return 1; }
+            for (k = 0; k < 16 && k < SDL_JoystickNumAxes(d->joy); k++) { n = SDL_JoystickGetAxis(d->joy, k);
+                if (abs(base[i][k]) > 20000) { if (abs(n - base[i][k]) > 24000) { snprintf(o, len, "joy:%s:a%d~%s", d->guid, k, base[i][k] > 0 ? "-" : ""); return 1; } }      /* rests at one end: pedal */
+                else if (abs(n - base[i][k]) > 14000) { snprintf(o, len, "joy:%s:a%d%c", d->guid, k, n < base[i][k] ? '-' : '+'); return 1; } }
         }
     }
+    return 0;
+}
+static int learn(double secs)
+{
+    Uint32 end; char o[64]; events(); SDL_Delay(300); events(); end = SDL_GetTicks() + (Uint32)(secs * 1000); learn_step(1, NULL, 0);
+    while (!stop_ && (Sint32)(end - SDL_GetTicks()) > 0) { SDL_Delay(5); events(); SDL_JoystickUpdate(); if (learn_step(0, o, sizeof(o))) { printf("%s\n", o); return 0; } }
     return 2;
 }
 /* fixed buttons for the launcher window: 1 up, 2 down, 4 left, 8 right, 16 accept, 32 back, 64 previous page, 128 next page, 256 start */
@@ -270,11 +280,11 @@ static unsigned menu_buttons(void)
     }
     return r;
 }
-/* the same for the menu in the game, where wheels and other joysticks count too: steering, view buttons, pedals, start */
+/* the same for the menu in the game, where wheels and other joysticks count too: steering, view buttons, paddles, pedals, start */
 static unsigned game_nav(void)
 {
-    static const int map[][2] = { { F_LEFT, 4 }, { F_RIGHT, 8 }, { F_GAS, 16 }, { F_BRAKE, 32 }, { F_BUTTON + B_START, 256 }, { F_BUTTON + B_VIEW1, 1 }, { F_BUTTON + B_VIEW2, 2 }, { F_BUTTON + B_VIEW3, 4 }, { F_BUTTON + B_VIEW4, 8 } };
-    unsigned r = menu_buttons(); int i, k; for (i = 0; i < 9; i++) for (k = 0; k < nsrc[map[i][0]]; k++) { source *s = &src[map[i][0]][k]; if (s->kind >= 2 && s->kind <= 4 && read_source(s) > 0.5) r |= map[i][1]; }
+    static const int map[][2] = { { F_LEFT, 4 }, { F_RIGHT, 8 }, { F_GAS, 16 }, { F_BRAKE, 32 }, { F_BUTTON + B_START, 256 }, { F_BUTTON + B_VIEW1, 1 }, { F_BUTTON + B_VIEW2, 2 }, { F_BUTTON + B_VIEW3, 4 }, { F_BUTTON + B_VIEW4, 8 }, { F_BUTTON + B_UP, 1 }, { F_BUTTON + B_DOWN, 2 } };
+    unsigned r = menu_buttons(); int i, k; for (i = 0; i < 11; i++) for (k = 0; k < nsrc[map[i][0]]; k++) { source *s = &src[map[i][0]][k]; if (s->kind >= 2 && s->kind <= 4 && read_source(s) > 0.5) r |= map[i][1]; }
     return r;
 }
 static int SDLCALL wait_stdin(void *p) { (void)p; while (getchar() != EOF) {} stop_ = 1; return 0; }
@@ -319,8 +329,19 @@ static int selftest(void)
     SDL_JoystickSetVirtualAxis(p, SDL_CONTROLLER_AXIS_TRIGGERRIGHT, -32768); SDL_JoystickSetVirtualAxis(p, SDL_CONTROLLER_AXIS_TRIGGERLEFT, 32767); settle(); expect("brake full", local.brake, 65535, 0);
     SDL_JoystickSetVirtualAxis(p, SDL_CONTROLLER_AXIS_TRIGGERLEFT, -32768);
     { static const int btn[][2] = { { SDL_CONTROLLER_BUTTON_START, B_START }, { SDL_CONTROLLER_BUTTON_DPAD_UP, B_VIEW1 }, { SDL_CONTROLLER_BUTTON_DPAD_DOWN, B_VIEW2 }, { SDL_CONTROLLER_BUTTON_DPAD_LEFT, B_VIEW3 }, { SDL_CONTROLLER_BUTTON_DPAD_RIGHT, B_VIEW4 }, { SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, B_UP }, { SDL_CONTROLLER_BUTTON_LEFTSHOULDER, B_DOWN }, { SDL_CONTROLLER_BUTTON_BACK, B_MENU } };
-      for (i = 0; i < 8; i++) { SDL_JoystickSetVirtualButton(p, btn[i][0], 1); settle(); expect(fname[F_BUTTON + btn[i][1]], local.buttons, 1u << btn[i][1], 0); SDL_JoystickSetVirtualButton(p, btn[i][0], 0); } }
+      for (i = 0; i < 8; i++) { SDL_JoystickSetVirtualButton(p, btn[i][0], 1); settle(); expect(func_[F_BUTTON + btn[i][1]].name, local.buttons, 1u << btn[i][1], 0); SDL_JoystickSetVirtualButton(p, btn[i][0], 0); } }
     SDL_JoystickSetVirtualButton(p, SDL_CONTROLLER_BUTTON_B, 1); settle(); expect("menu: back", game_nav(), 32, 0); SDL_JoystickSetVirtualButton(p, SDL_CONTROLLER_BUTTON_B, 0);
+    /* mapping from the pause menu: what is moved after the request is reported, and a changed file is used */
+    { char o[64]; FILE *f; learn_step(1, NULL, 0); settle(); expect("learn: nothing moved", learn_step(0, o, sizeof(o)), 0, 0);
+      SDL_JoystickSetVirtualButton(p, SDL_CONTROLLER_BUTTON_Y, 1); settle(); i = learn_step(0, o, sizeof(o)); expect("learn: button", i && !strcmp(o, "pad:y"), 1, 0); SDL_JoystickSetVirtualButton(p, SDL_CONTROLLER_BUTTON_Y, 0);
+      SDL_JoystickSetVirtualAxis(p, SDL_CONTROLLER_AXIS_TRIGGERRIGHT, 32767); settle(); i = learn_step(0, o, sizeof(o)); expect("learn: trigger", i && !strcmp(o, "pad:righttrigger"), 1, 0); SDL_JoystickSetVirtualAxis(p, SDL_CONTROLLER_AXIS_TRIGGERRIGHT, -32768);
+      SDL_JoystickSetVirtualAxis(p, 0, -32768); settle(); i = learn_step(0, o, sizeof(o)); expect("learn: stick", i && !strcmp(o, "pad:leftx-"), 1, 0); SDL_JoystickSetVirtualAxis(p, 0, 0);
+      if ((f = fopen("d3input-test.ini", "w"))) {
+          fputs("start=pad:y\ndeadzone=20\ncurve=20\nrange=50\nrumble=30\nforce=40\n", f); fclose(f); load("d3input-test.ini"); remove("d3input-test.ini");
+          expect("file: dead zone, curve, range (x100)", (set.deadzone + set.curve + set.range) * 100, 270, 0.01); expect("file: rumble, force (x100)", (set.rumble + set.force) * 100, 70, 0.01);
+          SDL_JoystickSetVirtualButton(p, SDL_CONTROLLER_BUTTON_Y, 1); settle(); expect("file: new button", local.buttons, 1u << B_START, 0); SDL_JoystickSetVirtualButton(p, SDL_CONTROLLER_BUTTON_Y, 0);
+          load(NULL); set.curve = 1; set.deadzone = 0.1; set.range = set.rumble = set.force = 1; }
+    }
     /* motor to rumble */
     for (i = 0; i < 600; i++) { motor_step(&m, i % 16 < 8 ? 0x1c : 0x1e, 0.002, &s, &k); if (i > 500 && s > mx) mx = s; } expect("held curve: no rumble (x100)", mx * 100, 0, 5); expect("held curve: force (x100)", m.force * 100, -87, 5);
     for (i = 0, mx = 0; i < 600; i++) { motor_step(&m, i % 100 < 50 ? 0x04 : 0x14, 0.002, &s, &k); if (i > 400 && k > mx) mx = k; } expect("rough ground: rumble (x100)", mx * 100, 45, 25);
@@ -353,7 +374,7 @@ int main(int argc, char **argv)
     SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS5_RUMBLE, "1"); SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS4_RUMBLE, "1");
     if (SDL_Init(SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER | SDL_INIT_HAPTIC | SDL_INIT_EVENTS)) { fprintf(stderr, "d3input: %s\n", SDL_GetError()); return 1; }
     load(!strcmp(mode, "run") && argc > 3 ? argv[3] : (!strcmp(mode, "monitor") || !strcmp(mode, "rumble")) && argc > 2 ? argv[2] : NULL);
-    if (!strcmp(mode, "run") && argc > 2) r = run(argv[2]);
+    if (!strcmp(mode, "run") && argc > 2) r = run(argv[2], argc > 3 ? argv[3] : NULL);
     else if (!strcmp(mode, "list")) list();
     else if (!strcmp(mode, "learn")) r = learn(argc > 2 ? atof(argv[2]) : 8);
     else if (!strcmp(mode, "monitor")) monitor(argc > 3 ? atof(argv[3]) : 10);

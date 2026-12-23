@@ -20,7 +20,7 @@ typedef struct entry { DWORD key, nth, size, step, pass, count; void *res; int b
 static entry tab[TABLE]; static int used;
 static entry *touched;                       /* written in this step */
 static DWORD step = 1, pass = 1, main_thread; static int cut; static float alpha = 1;
-static BYTE *trampoline;                     /* original start of 0x7aa620 */
+static int active; static BYTE *trampoline;                     /* original start of 0x7aa620 */
 
 static entry *find(DWORD key, DWORD nth)
 {
@@ -125,7 +125,11 @@ static int turned(const float *a, const float *b)
     return 0;
 }
 
-static BYTE __fastcall my_upload(BYTE *buf, void *edx, const void *data, void *ctx)
+/* other threads go straight on, without a return address of this DLL on their stack: they may be waiting when a state is saved */
+__attribute__((used)) static int __cdecl ours(const BYTE *buf) { return GetCurrentThreadId() == main_thread && tracked(*(DWORD *)(buf + 0x1c)); }
+__attribute__((naked)) static void upload_hook(void) { __asm__("pushl %ecx\n\t pushl %ecx\n\t call _ours\n\t addl $4,%esp\n\t popl %ecx\n\t testl %eax,%eax\n\t jnz 1f\n\t jmp *_trampoline\n 1: jmp my_upload_"); }
+static BYTE __fastcall my_upload(BYTE *buf, void *edx, const void *data, void *ctx) __asm__("my_upload_");
+__attribute__((used)) static BYTE __fastcall my_upload(BYTE *buf, void *edx, const void *data, void *ctx)
 {
     upload_fn real = (upload_fn)trampoline; DWORD size = *(DWORD *)(buf + 0x1c), nth, last; entry *e, *b; BYTE ok; (void)edx;
     if (GetCurrentThreadId() != main_thread || !tracked(size) || !(b = find((DWORD)buf, 0))) return real(buf, data, ctx);
@@ -163,7 +167,7 @@ static void check_cut(void)
     cut = !(v < 36.f) || !(d > 0.9f * sqrtf(la * lb)); memcpy(old, now, 24);
 }
 
-void interp_write(void *entry_) { entry *e = entry_; if (e->res && e->size) record_write(e->res, blend(e), e->size); }
+void interp_write(void *entry_) { entry *e = entry_; void *r = e->res ? wrap_real(e->res) : NULL; if (r && e->size) record_write(r, blend(e), e->size); }
 /* matrices written outside of the recorded part, i.e. during the logic step */
 static void write_early(void) { entry *e; for (e = touched; e; e = e->next_out) if (!e->drawn) interp_write(e); }
 
@@ -177,17 +181,20 @@ void interp_end_step(void) { entry *e; alpha = 1; for (e = touched; e; e = e->ne
 static void scene_layer(void)
 {
     ((void (*)(void))0x5810e0)(); ((void (*)(void))0x524060)(); ((void (*)(void))0x51f130)(); ((void (*)(void))0x57f6b0)(); ((void (*)(void))0x569ec0)();
-    if (trampoline) { check_cut(); for (entry *e = touched; e; e = e->next_out) interp_write(e); }
+    if (active) { check_cut(); for (entry *e = touched; e; e = e->next_out) interp_write(e); }
     record_scene(1); ((void (*)(void))0x5232a0)(); record_scene(0);
 }
 
 void interp_init(void)
 {
     DWORD rel; main_thread = GetCurrentThreadId();
-    trampoline = VirtualAlloc(NULL, 64, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE); if (!trampoline) return;
+    if (active) return;
+    if (!trampoline) trampoline = VirtualAlloc(NULL, 64, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+    if (!trampoline) return;
     memcpy(trampoline, (void *)0x7aa620, 6); trampoline[6] = 0xE9; *(DWORD *)(trampoline + 7) = 0x7aa626 - (DWORD)(trampoline + 11);
-    jump(0x7aa620, my_upload); rel = (DWORD)bones_hook - 0x730911 - 5; patch(0x730911 + 1, &rel, 4);
+    jump(0x7aa620, upload_hook); rel = (DWORD)bones_hook - 0x730911 - 5; patch(0x730911 + 1, &rel, 4); active = 1;
 }
+void interp_off(void) { if (active) { interp_reset(); patch(0x7aa620, trampoline, 6); patch(0x730911, "\xe8\xba\x9d\x07", 5); active = 0; } }
 void scene_init(void) { jump(0x4fe710, scene_layer); }
 /* after a load nothing of the last step is comparable */
-void interp_reset(void) { if (trampoline) { clear_table(); nplaces = 0; step++; pass++; } }
+void interp_reset(void) { if (active) { clear_table(); nplaces = 0; step++; pass++; } }
