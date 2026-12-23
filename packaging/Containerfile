@@ -1,0 +1,4 @@
+# Build environment: 32-bit MinGW-w64 (loader DLL, Windows input program) and gcc + SDL2 (Linux input program).
+FROM docker.io/library/ubuntu:24.04
+RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+    gcc-mingw-w64-i686 binutils-mingw-w64-i686 gcc libc6-dev libsdl2-dev make patchelf python3 libxcb-cursor0 libxkbcommon0 libxkbcommon-x11-0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-xinerama0 >/dev/null && rm -rf /var/lib/apt/lists/*

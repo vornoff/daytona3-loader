@@ -1,0 +1,222 @@
+# Daytona 3 Loader
+
+Version 0.1.0
+
+> **Early release.** Daytona 3 Loader is a young project. Settings and file locations may still change between
+> versions. Feedback and bug reports are welcome.
+
+Play the arcade game Daytona Championship USA (also known as Daytona USA 3, 2017) on Linux and Windows, at the correct
+speed, in the native resolution of your display and with a controller. No arcade hardware and no other arcade loader
+is needed.
+
+It consists of
+
+- a loader (`dinput8.dll`) that the game loads itself. It replaces the cabinet's controls and wheel motor, sets the
+  resolution and keeps the game at its original speed at any frame rate,
+- an input program (`d3input`) for controllers, wheels, vibration and force feedback,
+- a launcher window for setup, settings and controls, which can be used with a controller. Everything is also
+  available on the command line.
+
+You need your own copy of the game. No game files are included, and the game folder is never modified.
+
+![Launcher](docs/screenshots/drive.png)
+
+![Display settings](docs/screenshots/display.png)
+
+[Download](../../releases/latest) · [Technical notes](docs/TECHNICAL.md) · [Plan](PLAN.md)
+
+## Support
+
+If you want to support the project, you can buy me a döner:
+
+<p align="center">
+  <a href="https://www.buymeacoffee.com/vornoff"><img src="https://img.buymeacoffee.com/button-api/?text=Buy%20me%20a%20d%C3%B6ner&amp;emoji=%F0%9F%A5%99&amp;slug=vornoff&amp;button_colour=941F29&amp;font_colour=FFF3D6&amp;font_family=Cookie&amp;outline_colour=000000&amp;coffee_colour=ffffff" alt="Buy me a döner" /></a>
+</p>
+
+## Supported version
+
+Only `Daytona.exe` with SHA-256 `9464f87f650bb17cf551ce5e956a5fe5605881d7d5f55d6d14abcfc5c1d81ae4` is supported. The
+launcher refuses other versions before anything is patched.
+
+## Features
+
+- **Correct speed.** The game computes one step per picture and therefore runs too fast on fast displays. The loader
+  keeps it at its original 60 steps per second, whatever the frame rate.
+- **More than 60 fps.** At higher frame rates, additional pictures are drawn between two steps of the game, so motion
+  becomes smoother without changing the speed. Any rate works, not only multiples of 60.
+- **VRR.** On FreeSync and G-SYNC displays the frame rate stays just below the refresh rate.
+- **Any resolution.** 1080p, 1440p, 4K or whatever your display uses, rendered natively. On 16:10 and ultrawide
+  displays the 3D view fills the screen; menus and the race display stay undistorted in a centred 16:9 area.
+- **Controllers.** DualSense, Xbox and every other controller SDL knows, plus wheels, joysticks and the keyboard.
+  Everything can be remapped, including the four gears of an H shifter.
+- **Vibration and force feedback.** The signals for the cabinet's wheel motor become vibration on controllers and
+  steering force on wheels, both adjustable.
+- **Saves.** High scores and cabinet settings are kept apart from the game folder and backed up before a start
+  whenever they have changed.
+- **Cabinet test menu**, started from the launcher.
+
+## Known issues
+
+- The Windows version has only been tested with Wine so far, not on a real Windows PC.
+- Force feedback has only been tested with simulated wheels, not with real ones. If the wheel pulls away from the
+  centre, turn on *Controls → Invert force feedback*.
+- Pictures between two steps of the game add up to one step (1/60 s) of display latency. For the lowest latency, set
+  *Display → Frame rate* to 60.
+- Linked cabinets (multiplayer) are not supported.
+
+## Installation
+
+Download the latest version from the [releases](../../releases).
+
+### Linux
+
+64-bit x86 Linux with glibc 2.39 or newer (2024 and later, for example Fedora 40, Ubuntu 24.04, Debian 13 or current
+Arch) and a working Vulkan driver. No 32-bit libraries are needed.
+
+1. Make the AppImage executable: `chmod +x Daytona3-Loader-<version>-x86_64.AppImage`
+2. Start it.
+
+The game is a Windows program and runs with [GE-Proton](https://github.com/GloriousEggroll/proton-ge-custom) 11 or
+newer. The launcher finds it in Steam and Lutris. If there is none, it offers to download it (*Get Proton*).
+
+### Windows
+
+Windows 10 or 11, 64-bit, with a Direct3D 11 graphics card.
+
+1. Unpack the whole `Daytona3-Loader-<version>-windows.zip` to a folder of your choice.
+2. Start `Daytona 3 Loader.exe`. If SmartScreen warns about an unknown publisher, choose *More info → Run anyway*.
+
+### First start
+
+1. Choose the game folder, the one that contains `Daytona`, `assets` and `GameData`. A folder above it works as well.
+2. Press *Start*. On Linux the first start takes a little longer because Wine is set up.
+
+## Playing
+
+The launcher has five pages:
+
+- **Drive**: start the game; the gauge shows your pedals and steering live.
+- **Display**: resolution, frame rate, VRR, VSync, fullscreen and, on Linux, gamescope.
+- **Controls**: strength of vibration and force feedback, dead zone, steering curve and range.
+- **Mapping**: select a function, then press a button or move an axis or pedal.
+- **System**: game folder, GE-Proton (Linux), cabinet test menu, camera, saves, log and diagnostics.
+
+### Default controls
+
+| Function | Controller | Keyboard |
+|---|---|---|
+| Steer | left stick | Left / Right |
+| Accelerate, select in menus | R2 or A (cross) | Up |
+| Brake | L2 or X (square) | Down |
+| Start | Start (Options) | Enter |
+| View 1 to 4 | d-pad up, down, left, right | 1 to 4 |
+| Shift up / down | R1 / L1 | A / Z |
+| Quit game | not set | Esc |
+
+In the game's menus you choose by steering and confirm with the accelerator. The keyboard works while the game window
+has the focus.
+
+Wheels use their first axis for steering and common pedal axes by default. If the pedals do not fit, assign them on
+the *Mapping* page.
+
+### Frame rate and VRR
+
+| Display | Recommended |
+|---|---|
+| VRR (FreeSync, G-SYNC) | *Frame rate: Like the screen*, *VRR: On*, *VSync: Off* (default) |
+| without VRR | *Frame rate: Like the screen*, *VRR: Off*, *VSync: On* |
+| slow graphics card | *Frame rate: 60* or a lower resolution |
+
+If VRR does not work on your Linux desktop, try *Display → gamescope*.
+
+### Cabinet test menu
+
+*System → Cabinet test menu* opens the operator menu with bookkeeping, input and output tests and game settings. View 1
+and View 2 (d-pad up / down) move the arrow, Start selects.
+
+### Driver photo camera
+
+The cabinet takes photos of the drivers. This is turned off by default, so the game does not use your webcam. Turn it
+on under *System → Driver photo camera*.
+
+## Command line
+
+On Linux use `./Daytona3-Loader-<version>-x86_64.AppImage cli`, on Windows `"Daytona 3 Loader.exe"`, followed by:
+
+```sh
+game "/path/to/game"        # choose the game folder
+start                       # start the game with the saved settings
+start --test                # cabinet test menu
+set resolution 2560x1440    # auto = resolution of the display
+set fps 120                 # auto = like the display
+set vrr on                  # also vsync, fullscreen, gamescope, camera
+set rumble 80               # vibration in percent, force = force feedback
+status                      # what was found, connected devices
+runner                      # download GE-Proton (Linux)
+```
+
+## Files
+
+| | Linux | Windows |
+|---|---|---|
+| Settings | `~/.config/daytona3-loader` | `%APPDATA%\Daytona3Loader` |
+| Saves, backups, log | `~/.local/share/daytona3-loader` | `%LOCALAPPDATA%\Daytona3Loader` |
+
+The game runs from the `runtime` folder in there. It links to your game files and is rebuilt on every start. The
+newest 10 backups of the saves are kept.
+
+To update, replace the AppImage or the unpacked Windows folder. Settings and saves stay in place.
+
+## Troubleshooting
+
+| Problem | Try |
+|---|---|
+| *This version of Daytona.exe is not supported* | the EXE is a different or modified version, see [Supported version](#supported-version) |
+| AppImage does not start | install FUSE 2 (`libfuse2t64`, `fuse-libs` or `fuse2`) or start it with `--appimage-extract-and-run` |
+| Game ends right after the start | *System → Open log*; on Linux check that Vulkan works (`vulkaninfo`) |
+| Controller is not detected | check whether `status` on the command line lists it |
+| Tearing | turn on VRR, or VSync on displays without VRR |
+
+### Reporting a problem
+
+Please open an issue and include
+
+- your system, graphics card and the loader version,
+- your display resolution and refresh rate,
+- the name of the controller or wheel,
+- `last-run.log` (*System → Open log*), recorded with *System → Diagnostics* turned on. It can contain your user name
+  as part of folder names.
+
+## Building from source
+
+The packages are built with Podman or Docker, so no compiler is needed on your system:
+
+```sh
+podman build -t daytona3-build -f packaging/Containerfile packaging
+APPIMAGETOOL=/path/to/appimagetool packaging/build-appimage.sh
+packaging/build-windows.sh
+```
+
+| Path | Content |
+|---|---|
+| `loader/` | loader DLL (C) |
+| `input/` | input program (C, SDL 2) |
+| `launcher/` | launcher window and command line (Python, Qt Quick) |
+| `packaging/` | AppImage and Windows package |
+| `docs/` | technical notes |
+
+`build/d3input selftest` checks the input program with virtual devices.
+
+## License
+
+The loader's own code is released under the MIT License, see `LICENSE`. Third-party components keep their own licences;
+the packages contain Qt for Python (LGPL-3.0), Python (PSF), SDL 2 (zlib) and Barlow Condensed (OFL-1.1). See
+[third-party.md](packaging/third-party.md).
+
+Daytona USA and Sega are trademarks of their respective owners. This project is not affiliated with or endorsed by them.
+
+<br>
+
+<p align="center">
+  <a href="https://www.buymeacoffee.com/vornoff"><img src="https://img.buymeacoffee.com/button-api/?text=Buy%20me%20a%20d%C3%B6ner&amp;emoji=%F0%9F%A5%99&amp;slug=vornoff&amp;button_colour=941F29&amp;font_colour=FFF3D6&amp;font_family=Cookie&amp;outline_colour=000000&amp;coffee_colour=ffffff" alt="Buy me a döner" /></a>
+</p>

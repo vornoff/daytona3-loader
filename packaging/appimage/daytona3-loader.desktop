@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Daytona 3 Loader
+Comment=Daytona Championship USA on the PC
+Exec=AppRun
+Icon=daytona3-loader
+StartupWMClass=daytona3-loader
+Terminal=false
+Categories=Game;

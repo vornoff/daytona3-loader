@@ -1,0 +1,11 @@
+#!/bin/bash
+# AppImage entry point:  no arguments = launcher window, "cli ..." = launcher/core.py on the command line
+HERE="$(dirname "$(readlink -f "$0")")"; APP="$HERE/usr/share/daytona3-loader"
+export D3_HOST_PATH="$PATH" PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$APP/python"
+# certificates of the host for the GE-Proton download
+if [[ -z "${SSL_CERT_FILE:-}" ]]; then for f in /etc/ssl/certs/ca-certificates.crt /etc/pki/tls/certs/ca-bundle.crt /etc/ssl/ca-bundle.pem /etc/ssl/cert.pem /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem; do [[ -f "$f" ]] && { export SSL_CERT_FILE="$f"; break; }; done; fi
+# programs that keep running or are started by Wine must not depend on the mounted image
+export D3_BUILD="${XDG_DATA_HOME:-$HOME/.local/share}/daytona3-loader/bin"; mkdir -p "$D3_BUILD"
+for f in dinput8.dll d3input libSDL2-2.0.so.0; do cmp -s "$APP/build/$f" "$D3_BUILD/$f" || { cp "$APP/build/$f" "$D3_BUILD/$f.new" && mv -f "$D3_BUILD/$f.new" "$D3_BUILD/$f"; }; done
+if [[ "${1:-}" == cli ]]; then shift; exec "$HERE/usr/bin/python3" "$APP/launcher/core.py" "$@"; fi
+exec "$HERE/usr/bin/python3" "$APP/launcher/gui.py" "$@"
