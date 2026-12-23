@@ -7,7 +7,7 @@ cmd='i686-w64-mingw32-gcc -std=gnu11 -O2 -Wall -Wextra -Wno-cast-function-type -
 if command -v i686-w64-mingw32-gcc >/dev/null; then (cd "$repo" && eval "$cmd")
 else
     e="$(command -v podman || command -v docker)"
-    "$e" image exists daytona3-build 2>/dev/null || "$e" build -q -t daytona3-build -f "$repo/packaging/Containerfile" "$repo/packaging"
-    "$e" run --rm -v "$repo:/src:Z" -w /src daytona3-build bash -c "$cmd"
+    "$e" image exists daytona3-build:2 2>/dev/null || "$e" build -q -t daytona3-build:2 -f "$repo/packaging/Containerfile" "$repo/packaging"
+    "$e" run --rm -v "$repo:/src:Z" -w /src daytona3-build:2 bash -c "$cmd"
 fi
 ls -la "$repo/build/dinput8.dll"

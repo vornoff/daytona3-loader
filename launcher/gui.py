@@ -5,7 +5,7 @@ import os, subprocess, sys, threading
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 os.environ.setdefault('QT_QUICK_CONTROLS_STYLE', 'Basic')
 from PySide6.QtCore import QObject, QTimer, QUrl, Property, Qt, Signal, Slot  # noqa: E402
-from PySide6.QtGui import QDesktopServices, QFontDatabase, QGuiApplication, QIcon  # noqa: E402
+from PySide6.QtGui import QDesktopServices, QFont, QFontDatabase, QGuiApplication, QIcon  # noqa: E402
 from PySide6.QtQml import QQmlApplicationEngine  # noqa: E402
 from PySide6.QtQuick import QQuickWindow  # noqa: E402,F401  (window type of the root object)
 import core  # noqa: E402
@@ -110,7 +110,9 @@ class Backend(QObject):
             row('reset_map', 'action', tr('run'))
         elif page == 'system':
             row('game_folder', 'action', s['game'] or tr('none'))
-            if not core.WIN: row('runner', 'choice', f'{tr("newest")} ({os.path.basename(self._runners[0])})' if not s['runner'] and self._runners else os.path.basename(s['runner']) or tr('none'))
+            if not core.WIN:
+                own = core.bundled_runner(); auto = own or next(iter(self._runners), '')
+                row('runner', 'choice', os.path.basename(s['runner']) or (f'{tr("built_in" if own else "newest")} ({os.path.basename(auto)})' if auto else tr('none')))
             row('testmenu', 'action', tr('run')); toggle('camera'); row('saves', 'action', tr('open')); row('log', 'action', tr('open')); toggle('diag')
         return out
 
@@ -264,6 +266,7 @@ def main():
     app = QGuiApplication(sys.argv); app.setApplicationName('Daytona 3 Loader'); app.setDesktopFileName('daytona3-loader'); app.setWindowIcon(QIcon(os.path.join(HERE, 'icon.svg')))
     for f in sorted(os.listdir(os.path.join(HERE, 'fonts'))):
         if f.endswith('.ttf'): QFontDatabase.addApplicationFont(os.path.join(HERE, 'fonts', f))
+    for x in ('Barlow Condensed', 'Barlow Condensed Medium', 'Barlow Condensed SemiBold'): QFont.insertSubstitutions(x, ['D3 Symbols'])      # arrows and pad symbols, not every system has them
     b = Backend(); e = QQmlApplicationEngine(); e.setInitialProperties({'backend': b}); e.load(QUrl.fromLocalFile(os.path.join(HERE, 'qml', 'Main.qml')))
     if not e.rootObjects(): return 1
     shot = os.environ.get('D3_SHOT')                       # tests: "page:file.png,..." saves pictures of the window and ends

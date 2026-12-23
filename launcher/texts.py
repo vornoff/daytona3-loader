@@ -78,6 +78,7 @@ T = {
     'runner': 'GE-Proton',
     'runner_h': 'Wine environment for the game.',
     'newest': 'Newest',
+    'built_in': 'Built in',
     'testmenu': 'Cabinet test menu',
     'testmenu_h': 'Starts the operator menu of the cabinet.',
     'camera': 'Driver photo camera',

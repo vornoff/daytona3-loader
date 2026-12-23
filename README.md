@@ -70,14 +70,23 @@ Download the latest version from the [releases](../../releases).
 
 ### Linux
 
-64-bit x86 Linux with glibc 2.39 or newer (2024 and later, for example Fedora 40, Ubuntu 24.04, Debian 13 or current
-Arch) and a working Vulkan driver. No 32-bit libraries are needed.
+A 64-bit x86 desktop Linux with glibc 2.39 or newer (2024 and later, for example Fedora 40, Ubuntu 24.04, Debian 13 or
+current Arch) and a graphics driver with Vulkan support, as desktop distributions install it.
 
 1. Make the AppImage executable: `chmod +x Daytona3-Loader-<version>-x86_64.AppImage`
 2. Start it.
 
-The game is a Windows program and runs with [GE-Proton](https://github.com/GloriousEggroll/proton-ge-custom) 11 or
-newer. The launcher finds it in Steam and Lutris. If there is none, it offers to download it (*Get Proton*).
+Nothing else has to be installed. The game is a Windows program; the Wine it needs is part of the AppImage (from
+[GE-Proton](https://github.com/GloriousEggroll/proton-ge-custom)), as is everything the launcher uses. Wine, Proton,
+Steam, Lutris, 32-bit libraries and an internet connection are not needed. A GE-Proton of your own (11 or newer, in
+Steam or Lutris) can be chosen under *System → GE-Proton*.
+
+To keep settings and saves next to the AppImage, for example on a USB drive with a Linux file system, create a folder
+with the name of the AppImage plus `.home`:
+
+```sh
+mkdir Daytona3-Loader-<version>-x86_64.AppImage.home
+```
 
 ### Windows
 
@@ -152,7 +161,7 @@ set fps 120                 # auto = like the display
 set vrr on                  # also vsync, fullscreen, gamescope, camera
 set rumble 80               # vibration in percent, force = force feedback
 status                      # what was found, connected devices
-runner                      # download GE-Proton (Linux)
+runner                      # download GE-Proton (only when running from source)
 ```
 
 ## Files
@@ -172,7 +181,7 @@ To update, replace the AppImage or the unpacked Windows folder. Settings and sav
 | Problem | Try |
 |---|---|
 | *This version of Daytona.exe is not supported* | the EXE is a different or modified version, see [Supported version](#supported-version) |
-| AppImage does not start | install FUSE 2 (`libfuse2t64`, `fuse-libs` or `fuse2`) or start it with `--appimage-extract-and-run` |
+| AppImage does not start, message about `fusermount` | install `fuse3` or start it with `--appimage-extract-and-run`; FUSE 2 is not needed |
 | Game ends right after the start | *System → Open log*; on Linux check that Vulkan works (`vulkaninfo`) |
 | Controller is not detected | check whether `status` on the command line lists it |
 | Tearing | turn on VRR, or VSync on displays without VRR |
@@ -192,7 +201,7 @@ Please open an issue and include
 The packages are built with Podman or Docker, so no compiler is needed on your system:
 
 ```sh
-podman build -t daytona3-build -f packaging/Containerfile packaging
+podman build -t daytona3-build:2 -f packaging/Containerfile packaging
 APPIMAGETOOL=/path/to/appimagetool packaging/build-appimage.sh
 packaging/build-windows.sh
 ```

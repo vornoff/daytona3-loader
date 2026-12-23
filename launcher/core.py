@@ -5,7 +5,7 @@
   python3 launcher/core.py game PATH      set the game folder
   python3 launcher/core.py set KEY VALUE  change a setting (keys: DEFAULTS below)
   python3 launcher/core.py status         show what was found
-  python3 launcher/core.py runner         download GE-Proton (Linux, only if none is installed)
+  python3 launcher/core.py runner         download GE-Proton (Linux, only without the AppImage, which contains it)
 
 The game folder is only read. The game runs in a folder of its own that links to the game files:
   <data>/runtime/Daytona        copy of Daytona.exe, loader DLL, settings; links to everything else
@@ -114,7 +114,13 @@ def runner_ok(p):
     return os.access(os.path.join(p, 'files/bin/wine'), os.X_OK) and os.path.isfile(os.path.join(p, 'files/lib/wine/dxvk/i386-windows/d3d11.dll'))
 
 
+def bundled_runner():
+    """The Wine that comes with the AppImage, or an empty string."""
+    p = os.environ.get('D3_WINE', ''); return p if p and runner_ok(p) else ''
+
+
 def find_runners():
+    """GE-Proton versions installed on this system, newest first."""
     dirs = [os.path.join(DATA, 'runners'), HOME + '/.steam/root/compatibilitytools.d', HOME + '/.local/share/Steam/compatibilitytools.d',
             HOME + '/.var/app/com.valvesoftware.Steam/data/Steam/compatibilitytools.d', HOME + '/.local/share/lutris/runners/wine',
             HOME + '/.var/app/net.lutris.Lutris/data/lutris/runners/wine', '/usr/share/steam/compatibilitytools.d']
@@ -128,9 +134,9 @@ def find_runners():
 
 def runner(s):
     if s['runner'] and runner_ok(s['runner']): return s['runner']
-    r = find_runners()
+    r = bundled_runner() or next(iter(find_runners()), '')
     if not r: raise Problem('no_runner')
-    return r[0]
+    return r
 
 
 def download_runner(progress=lambda done, total: None):
@@ -159,9 +165,16 @@ def host_env():
     return e
 
 
+def lib_env():
+    """host_env() plus the libraries that the AppImage provides because this system lacks them."""
+    e = host_env(); d = e.get('D3_LIBS')
+    if d: e['LD_LIBRARY_PATH'] = d
+    return e
+
+
 def wine_env(run):
-    e = host_env()
-    e.update(WINEPREFIX=PREFIX, WINEARCH='wow64', WINEDEBUG=e.get('WINEDEBUG', '-all'), LD_LIBRARY_PATH=run + '/files/lib/x86_64-linux-gnu', DXVK_LOG_LEVEL=e.get('DXVK_LOG_LEVEL', 'none'),
+    e = lib_env(); libs = [p for p in (run + '/files/lib/x86_64-linux-gnu', e.get('LD_LIBRARY_PATH')) if p]
+    e.update(WINEPREFIX=PREFIX, WINEARCH='wow64', WINEDEBUG=e.get('WINEDEBUG', '-all'), LD_LIBRARY_PATH=':'.join(libs), DXVK_LOG_LEVEL=e.get('DXVK_LOG_LEVEL', 'none'),
              WINEDLLOVERRIDES='winemenubuilder.exe=d;mscoree=d;mshtml=d;dinput8=n,b;d3dcompiler_46=n,b;d3d11,dxgi,d3d9=n,b')
     return e
 
@@ -276,7 +289,7 @@ class Game:
             prepare_prefix(run)
         rd = prepare_runtime(s); write_input(s); self.log = open(LOG, 'w', encoding='utf-8', errors='replace'); shm = os.path.join(rd, 'd3-input.bin')
         with open(shm, 'wb') as f: f.write(bytes(256))
-        self.inp = subprocess.Popen([input_program(), 'run', shm, INPUT_INI], stdin=subprocess.DEVNULL, stdout=self.log, stderr=self.log, env=None if WIN else host_env(), **NO_WINDOW)
+        self.inp = subprocess.Popen([input_program(), 'run', shm, INPUT_INI], stdin=subprocess.DEVNULL, stdout=self.log, stderr=self.log, env=None if WIN else lib_env(), **NO_WINDOW)
         args = ['Daytona.exe'] + (['-t'] if self.test else [])
         if WIN: self.proc = subprocess.Popen([os.path.join(rd, args[0])] + args[1:], cwd=rd, stdout=self.log, stderr=self.log)
         else:

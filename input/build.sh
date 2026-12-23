@@ -9,9 +9,9 @@ if [[ ! -d "$w" ]]; then
     tar xzf .work/sdl/SDL2-devel.tar.gz -C .work/sdlx; w="$(echo .work/sdlx/SDL2-*/i686-w64-mingw32)"
 fi
 f="-std=gnu11 -O2 -Wall -Wextra -Wno-missing-field-initializers"
-"$(command -v podman || command -v docker)" run --rm -v "$PWD:/src:Z" -w /src daytona3-build bash -c "
+"$(command -v podman || command -v docker)" run --rm -v "$PWD:/src:Z" -w /src daytona3-build:2 bash -c "
     set -e
-    gcc $f -o build/d3input input/d3input.c \$(sdl2-config --cflags) -lSDL2 -lm
+    gcc $f -o build/d3input input/d3input.c \$(sdl2-config --cflags) -lSDL2 -lm -Wl,-rpath,'\$ORIGIN'
     cp -L /usr/lib/x86_64-linux-gnu/libSDL2-2.0.so.0 build/
     i686-w64-mingw32-gcc $f -DSDL_MAIN_HANDLED -o build/d3input.exe input/d3input.c -I$w/include/SDL2 -L$w/lib -lSDL2 -lwinmm -lm -static-libgcc
     cp $w/bin/SDL2.dll build/"

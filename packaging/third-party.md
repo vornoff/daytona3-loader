@@ -6,7 +6,10 @@
 | Python (Linux: Ubuntu 24.04 package, Windows: embeddable package 3.13.9) | PSF-2.0 | https://www.python.org/ |
 | SDL 2 (Linux: Ubuntu 24.04 package, Windows: 2.32.10) | Zlib | https://github.com/libsdl-org/SDL |
 | Barlow Condensed | OFL-1.1 | https://github.com/google/fonts/tree/main/ofl/barlowcondensed |
+| D3 Symbols, ten glyphs of DejaVu Sans 2.37 under a new name | Bitstream Vera licence, see `D3Symbols-LICENSE.txt` | https://dejavu-fonts.github.io/ |
+| Linux: parts of GE-Proton 11-12 (Wine), unmodified files | LGPL-2.1 | https://github.com/GloriousEggroll/proton-ge-custom/tree/GE-Proton11-12 |
+| Linux: DXVK, as contained in GE-Proton 11-12 | Zlib | https://github.com/doitsujin/dxvk |
 
 The Qt libraries are separate files and can be replaced by the user. The AppImage also contains libraries of Ubuntu 24.04
 packages; their licences are the `*.copyright` files next to this file, their sources are at https://launchpad.net/ubuntu.
-GE-Proton is not included, the launcher downloads it from its GitHub release on request.
+The Wine files are separate files as well: another GE-Proton can be chosen in the launcher under *System → GE-Proton*.
