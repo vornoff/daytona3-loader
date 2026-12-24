@@ -26,7 +26,7 @@ for p in [f'/usr/bin/python{V}', *glob.glob(f'/usr/lib/python{V}/lib-dynload/*.s
 # opened at run time by Wine, SDL and Qt
 for n in ('X11.so.6', 'X11-xcb.so.1', 'Xext.so.6', 'Xcomposite.so.1', 'Xcursor.so.1', 'Xfixes.so.3', 'Xinerama.so.1', 'Xi.so.6', 'Xrandr.so.2', 'Xrender.so.1', 'Xxf86vm.so.1', 'Xss.so.1',
           'freetype.so.6', 'fontconfig.so.1', 'gnutls.so.30', 'dbus-1.so.3', 'vulkan.so.1', 'GL.so.1', 'EGL.so.1', 'udev.so.1', 'pulse.so.0', 'asound.so.2',
-          'wayland-client.so.0', 'wayland-cursor.so.0', 'wayland-egl.so.1', 'xkbcommon.so.0', 'xkbcommon-x11.so.0'):
+          'wayland-client.so.0', 'wayland-cursor.so.0', 'wayland-egl.so.1', 'xkbcommon.so.0', 'xkbcommon-x11.so.0', 'xkbregistry.so.0'):
     fall['lib' + n] = f'{ARCH}/lib{n}'; fall.update(ldd(f'{ARCH}/lib{n}'))
 for p in glob.glob(QT + '/**/*.so*', recursive=True) + [f'{ARCH}/libSDL2-2.0.so.0']: fall.update(ldd(p))
 if missing: sys.exit('missing in the build container: ' + ', '.join(sorted(missing)))

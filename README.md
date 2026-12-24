@@ -47,6 +47,8 @@ launcher refuses other versions before anything is patched.
 - **VRR.** On FreeSync and G-SYNC displays the frame rate stays just below the refresh rate.
 - **Any resolution.** 1080p, 1440p, 4K or whatever your display uses, rendered natively. On 16:10 and ultrawide
   displays the 3D view fills the screen; menus and the race display stay undistorted in a centred 16:9 area.
+- **HDR.** Optional HDR10 output: sun, sky, paint and sparks use the brightness range of an HDR display instead of being
+  cut off at white. Colours, menus and race display stay as they are.
 - **Controllers.** DualSense, Xbox and every other controller SDL knows, plus wheels, joysticks and the keyboard.
   Everything can be remapped, including the four gears of an H shifter.
 - **Vibration and force feedback.** The signals for the cabinet's wheel motor become vibration on controllers and
@@ -124,7 +126,7 @@ Windows 10 or 11, 64-bit, with a Direct3D 11 graphics card.
 The launcher has five pages:
 
 - **Drive**: start the game; the gauge shows your pedals and steering live.
-- **Display & Sound**: resolution, frame rate, VRR, VSync, fullscreen, volume and, on Linux, gamescope.
+- **Display & Sound**: resolution, frame rate, VRR, VSync, fullscreen, HDR, volume and, on Linux, gamescope.
 - **Controls**: strength of vibration and force feedback, dead zone, steering curve and range.
 - **Mapping**: select a function, then press a button or move an axis or pedal.
 - **System**: game folder, GE-Proton (Linux), cabinet test menu, camera, saves, log and diagnostics.
@@ -157,8 +159,8 @@ steer to choose, confirm with the accelerator and go back with the brake; assign
 first.
 
 *Options* has the same settings as the launcher, except for the game folder. Left and right change a value, L1 and R1
-(Page Up and Page Down) change the page. Everything takes effect at once, only resolution, gamescope and camera need a
-restart; *Restart the game now* appears when one of them was changed. The launcher keeps the changes. To map a function,
+(Page Up and Page Down) change the page. Everything takes effect at once, only resolution, HDR on/off, gamescope and camera need
+a restart; *Restart the game now* appears when one of them was changed. The launcher keeps the changes. To map a function,
 select it and press the new button or key, or move the axis or pedal; Delete clears it.
 
 ![Pause menu, Display & Sound options](docs/screenshots/menu-display.jpg)
@@ -189,6 +191,17 @@ third race or choose *Start over*.
 
 If VRR does not work on your Linux desktop, try *Display & Sound → gamescope*.
 
+### HDR
+
+1. Turn on HDR for the display in the settings of Windows or of your Linux desktop.
+2. Turn on *Display & Sound → HDR* and start the game.
+3. Set *HDR: brightness* so that menus look as bright as you like them. *HDR: peak brightness* limits the highlights;
+   *Like the screen* uses what the display reports. Both can be changed in the pause menu while the game shows the result.
+
+On Linux, HDR needs a Wayland desktop that supports it. The game then runs directly on Wayland instead of XWayland. If
+HDR is on, turn *gamescope* off: inside a desktop it often does not pass HDR on. If the display is not in HDR mode, the
+game shows its normal picture.
+
 ### Cabinet test menu
 
 *System → Cabinet test menu* opens the operator menu with bookkeeping, input and output tests and game settings. View 1
@@ -209,7 +222,8 @@ start                       # start the game with the saved settings
 start --test                # cabinet test menu
 set resolution 2560x1440    # auto = resolution of the display
 set fps 120                 # auto = like the display
-set vrr on                  # also vsync, fullscreen, gamescope, camera
+set vrr on                  # also vsync, fullscreen, hdr, gamescope, camera
+set hdr_white 200           # HDR: brightness of the normal picture in nits, hdr_peak = auto or nits
 set rumble 80               # vibration in percent, force = force feedback
 status                      # what was found, connected devices
 runner                      # download GE-Proton (only when running from source)
@@ -235,6 +249,7 @@ To update, replace the AppImage or the unpacked Windows folder. Settings and sav
 | AppImage does not start, message about `fusermount` | install `fuse3` or start it with `--appimage-extract-and-run`; FUSE 2 is not needed |
 | Game ends right after the start | *System → Open log*; on Linux check that Vulkan works (`vulkaninfo`) |
 | Controller is not detected | check whether `status` on the command line lists it |
+| HDR is on but the picture looks normal | check that HDR is on in the system settings and *gamescope* is off, then restart the game; the log says `hdr: on` when it works |
 | Tearing | turn on VRR, or VSync on displays without VRR |
 
 ### Reporting a problem
@@ -252,7 +267,7 @@ Please open an issue and include
 The packages are built with Podman or Docker, so no compiler is needed on your system:
 
 ```sh
-podman build -t daytona3-build:2 -f packaging/Containerfile packaging
+podman build -t daytona3-build:3 -f packaging/Containerfile packaging
 APPIMAGETOOL=/path/to/appimagetool packaging/build-appimage.sh
 packaging/build-windows.sh
 ```

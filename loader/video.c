@@ -6,7 +6,7 @@
 #include <dxgi.h>
 #include "loader.h"
 
-static void *hook_vt(void *obj, int slot, void *fn)
+void *hook_vt(void *obj, int slot, void *fn)
 {
     void **vt = *(void ***)obj, *old = vt[slot]; DWORD p;
     if (old == fn) return NULL;
@@ -38,12 +38,12 @@ static void draw_frame(void)
 
 static HRESULT(WINAPI *real_present)(IDXGISwapChain *, UINT, UINT);
 static DWORD pictures, steps, stat_t;
-/* test aid: with Diag=1 a change of in_reserved[7] writes the next 12 pictures (every 4th pixel, BGRA/RGBA) to d3dump-NN.raw */
+/* test aid: with Diag=1 a change of in_reserved[7] writes the next 12 pictures (every 4th pixel, RGBA, with HDR 10:10:10:2 HDR10) to d3dump-NN.raw */
 static void dump(IDXGISwapChain *sc)
 {
     static DWORD last, left; ID3D11Texture2D *b, *st; ID3D11Device *dev; ID3D11DeviceContext *c; D3D11_TEXTURE2D_DESC d; D3D11_MAPPED_SUBRESOURCE m; char name[32]; HANDLE f; DWORD x, y, w; static DWORD row[4096];
     if (shm->in_reserved[7] != last) { last = shm->in_reserved[7]; left = 12; }
-    if (!left || FAILED(IDXGISwapChain_GetBuffer(sc, 0, &IID_ID3D11Texture2D, (void **)&b))) return;
+    if (!left || !(b = hdr_screen(sc))) return;
     ID3D11Texture2D_GetDesc(b, &d); d.Usage = D3D11_USAGE_STAGING; d.BindFlags = 0; d.MiscFlags = 0; d.CPUAccessFlags = D3D11_CPU_ACCESS_READ; ID3D11Texture2D_GetDevice(b, &dev); ID3D11Device_GetImmediateContext(dev, &c);
     if (SUCCEEDED(ID3D11Device_CreateTexture2D(dev, &d, NULL, &st))) {
         ID3D11DeviceContext_CopyResource(c, (ID3D11Resource *)st, (ID3D11Resource *)b);
@@ -57,8 +57,8 @@ static void dump(IDXGISwapChain *sc)
     ID3D11DeviceContext_Release(c); ID3D11Device_Release(dev); ID3D11Texture2D_Release(b); left--;
 }
 static int tearing; static ID3D11DeviceContext *game_ctx;
-static HRESULT show(IDXGISwapChain *sc, UINT flags) { pictures++; if (cfg.diag) dump(sc); return real_present(sc, cfg.vsync ? 1 : 0, flags | (tearing && !cfg.vsync ? 0x200 /* DXGI_PRESENT_ALLOW_TEARING */ : 0)); }
-void menu_present(IDXGISwapChain *sc) { real_present(sc, 1, 0); }
+static HRESULT show(IDXGISwapChain *sc, UINT flags) { pictures++; hdr_convert(sc); if (cfg.diag) dump(sc); return real_present(sc, cfg.vsync ? 1 : 0, flags | (tearing && !cfg.vsync ? 0x200 /* DXGI_PRESENT_ALLOW_TEARING */ : 0)); }
+void menu_present(IDXGISwapChain *sc) { hdr_convert(sc); if (cfg.diag) dump(sc); real_present(sc, 1, 0); }
 static HRESULT WINAPI my_fullscreen(IDXGISwapChain *sc, BOOL on, IDXGIOutput *o) { (void)sc; (void)on; (void)o; return S_OK; }      /* borderless instead */
 static HRESULT WINAPI my_present(IDXGISwapChain *sc, UINT sync, UINT flags)
 {
@@ -112,13 +112,19 @@ static void setup_window(HWND w)
 static HRESULT(WINAPI *real_createsc)(IDXGIFactory *, IUnknown *, DXGI_SWAP_CHAIN_DESC *, IDXGISwapChain **);
 static HRESULT WINAPI my_createsc(IDXGIFactory *f, IUnknown *dev, DXGI_SWAP_CHAIN_DESC *d, IDXGISwapChain **out)
 {
-    HRESULT hr; void *o; DXGI_SWAP_CHAIN_DESC n = *d;
+    HRESULT hr = E_FAIL; void *o; DXGI_SWAP_CHAIN_DESC n = *d;
     d3log("CreateSwapChain %ux%u fmt %d windowed %d buffers %u effect %d flags %x", d->BufferDesc.Width, d->BufferDesc.Height, d->BufferDesc.Format, d->Windowed, d->BufferCount, d->SwapEffect, d->Flags);
     setup_window(d->OutputWindow);
     /* flip model with tearing allowed: the only windowed mode with variable refresh rate on Windows */
     n.Windowed = TRUE; n.BufferDesc.RefreshRate.Numerator = n.BufferDesc.RefreshRate.Denominator = 0; n.BufferDesc.Scaling = DXGI_MODE_SCALING_UNSPECIFIED;
     n.SampleDesc.Count = 1; n.SampleDesc.Quality = 0; n.BufferCount = 3; n.SwapEffect = 4 /* FLIP_DISCARD */; n.Flags = 0x800 /* ALLOW_TEARING */;
-    tearing = 1; hr = real_createsc(f, dev, &n, out);
+    tearing = 1;
+    if (hdr_wanted(f, d->OutputWindow)) {
+        n.BufferDesc.Format = DXGI_FORMAT_R10G10B10A2_UNORM; hr = real_createsc(f, dev, &n, out);
+        if (SUCCEEDED(hr) && !hdr_init(dev, *out)) { IDXGISwapChain_Release(*out); *out = NULL; if (game_ctx) ID3D11DeviceContext_Flush(game_ctx); hr = E_FAIL; }
+        if (FAILED(hr)) n.BufferDesc.Format = d->BufferDesc.Format;
+    }
+    if (FAILED(hr)) hr = real_createsc(f, dev, &n, out);
     if (FAILED(hr)) { tearing = 0; n.Flags = 0; hr = real_createsc(f, dev, &n, out); }
     if (FAILED(hr)) { n = *d; n.Windowed = TRUE; hr = real_createsc(f, dev, &n, out); }
     d3log("  -> %08lx, effect %d, tearing %d", hr, n.SwapEffect, tearing);

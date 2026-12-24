@@ -31,7 +31,7 @@ GE_NAME = 'GE-Proton11-12-x86_64'
 GE_URL = 'https://github.com/GloriousEggroll/proton-ge-custom/releases/download/GE-Proton11-12/' + GE_NAME
 MIN_GE = (11, 0)
 
-DEFAULTS = dict(game='', resolution='auto', fps='auto', vrr=True, vsync=False, fullscreen=True, gamescope=False, camera=False,
+DEFAULTS = dict(game='', resolution='auto', fps='auto', vrr=True, vsync=False, fullscreen=True, gamescope=False, camera=False, hdr=False, hdr_white=200, hdr_peak='auto',
                 runner='', volume=100, rumble=100, force=70, invert_force=False, deadzone=8, curve=14, range=100, diag=False)
 FUNCTIONS = ['steer_left', 'steer_right', 'gas', 'brake', 'start', 'view1', 'view2', 'view3', 'view4', 'gear_up', 'gear_down',
              'gear1', 'gear2', 'gear3', 'gear4', 'menu', 'quit']
@@ -193,10 +193,11 @@ def lib_env():
     return e
 
 
-def wine_env(run):
+def wine_env(run, wayland=False):
     e = lib_env(); libs = [p for p in (run + '/files/lib/x86_64-linux-gnu', e.get('LD_LIBRARY_PATH')) if p]
     e.update(WINEPREFIX=PREFIX, WINEARCH='wow64', WINEDEBUG=e.get('WINEDEBUG', '-all'), LD_LIBRARY_PATH=':'.join(libs), DXVK_LOG_LEVEL=e.get('DXVK_LOG_LEVEL', 'none'),
              WINEDLLOVERRIDES='winemenubuilder.exe=d;mscoree=d;mshtml=d;dinput8=n,b;d3dcompiler_46=n,b;d3d11,dxgi,d3d9=n,b')
+    if wayland: e['WINE_GRAPHICS_DRIVER'] = 'wayland'; e['WINEDLLOVERRIDES'] += ';winewayland.drv=b'
     return e
 
 
@@ -207,6 +208,22 @@ def wine_overrides():
     if not hasattr(ctypes.WinDLL('ntdll'), 'wine_get_version'): return
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r'Software\Wine\AppDefaults\Daytona.exe\DllOverrides') as k:
         for dll in ('dinput8', 'd3dcompiler_46'): winreg.SetValueEx(k, dll, 0, winreg.REG_SZ, 'native,builtin')
+
+
+def display_peak():
+    """Peak brightness in nits from the EDID of the connected HDR display (Linux; Wine does not pass it on). 0: unknown, or displays differ."""
+    found = set()
+    for f in glob.glob('/sys/class/drm/card*-*/edid'):
+        try: d = open(f, 'rb').read()
+        except OSError: continue
+        for i in range(128, len(d) - 127, 128):
+            b = d[i:i + 128]; p, end = 4, b[2]
+            if b[0] != 2: continue                                       # CTA-861 extension
+            while p < min(end, 127):
+                n = b[p] & 31
+                if b[p] >> 5 == 7 and n >= 4 and b[p + 1] == 6 and b[p + 2] & 4 and b[p + 4]: found.add(round(50 * 2 ** (b[p + 4] / 32)))      # HDR static metadata with ST 2084
+                p += n + 1
+    return found.pop() if len(found) == 1 else 0
 
 
 def prepare_prefix(run):
@@ -294,7 +311,7 @@ def prepare_runtime(s):
     m = re.fullmatch(r'(\d+)x(\d+)', s['resolution']); w, h = (m[1], m[2]) if m else ('0', '0')
     fps = int(s['fps']) if s['fps'].isdigit() else 0
     write_atomic(os.path.join(rd, 'd3loader.ini'), '[Loader]\n' + ''.join(f'{k}={v}\n' for k, v in dict(Width=w, Height=h, Fullscreen=int(s['fullscreen']),
-                 FPS=fps, VRR=int(s['vrr']), VSync=int(s['vsync']), Limiter=1, Diag=int(s['diag'])).items()))
+                 FPS=fps, VRR=int(s['vrr']), VSync=int(s['vsync']), Limiter=1, Diag=int(s['diag']), Peak=0 if WIN else display_peak() or 1000).items()))
     if not WIN:
         dx = os.path.join(runner(s), 'files/lib/wine/dxvk/i386-windows')
         for f in ('d3d11.dll', 'dxgi.dll', 'd3d9.dll'): shutil.copyfile(os.path.join(dx, f), os.path.join(rd, f))
@@ -324,12 +341,15 @@ class Game:
         args = ['Daytona.exe'] + (['-t'] if self.test else [])
         if WIN: wine_overrides(); self.proc = subprocess.Popen([os.path.join(rd, args[0])] + args[1:], cwd=rd, stdout=self.log, stderr=self.log)
         else:
-            self.env = wine_env(run); self.run = run; cmd = [run + '/files/bin/wine'] + args
-            if s['gamescope'] and shutil.which('gamescope', path=self.env.get('PATH')):
+            scope = s['gamescope'] and shutil.which('gamescope', path=lib_env().get('PATH'))
+            # HDR reaches the display only through Wayland (or gamescope); without HDR the game stays on X11
+            self.env = wine_env(run, s['hdr'] and not scope and bool(os.environ.get('WAYLAND_DISPLAY'))); self.run = run; cmd = [run + '/files/bin/wine'] + args
+            if scope:
                 # LD_LIBRARY_PATH is meant for Wine only
                 lib = self.env.pop('LD_LIBRARY_PATH'); g = ['gamescope', '-f']
                 if self.display: g += ['-W', str(self.display[0]), '-H', str(self.display[1]), '-w', str(self.display[0]), '-h', str(self.display[1]), '-r', str(self.display[2])]
                 if s['vrr']: g.append('--adaptive-sync')
+                if s['hdr']: g.append('--hdr-enabled'); self.env.update(ENABLE_GAMESCOPE_WSI='1', DXVK_HDR='1')
                 cmd = g + ['--', 'env', 'LD_LIBRARY_PATH=' + lib] + cmd
             self.proc = subprocess.Popen(cmd, cwd=rd, env=self.env, stdin=subprocess.DEVNULL, stdout=self.log, stderr=self.log, start_new_session=True)
         status('running')
@@ -373,7 +393,7 @@ def main(argv):
     s = load(); c = argv[0] if argv else 'status'
     try:
         if c == 'start':
-            g = Game(s, '--test' in argv); signal.signal(signal.SIGTERM, lambda *_: g.stop()); g.start(lambda k: print(k, flush=True))
+            g = Game(s, '--test' in argv); signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=g.stop).start()); g.start(lambda k: print(k, flush=True))
             try: return g.wait()
             except KeyboardInterrupt: g.stop(); return 130
         if c == 'game' and len(argv) > 1:

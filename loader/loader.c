@@ -27,7 +27,7 @@ static int ini(const char *key, int def) { return GetPrivateProfileIntA("Loader"
 static void load_cfg(void)
 {
     cfg.width = ini("Width", 0); cfg.height = ini("Height", 0);
-    cfg.fullscreen = ini("Fullscreen", 1); cfg.vsync = ini("VSync", 0); cfg.limiter = ini("Limiter", 1); cfg.diag = ini("Diag", 0); cfg.fps_set = ini("FPS", 60); cfg.vrr = ini("VRR", 0);
+    cfg.fullscreen = ini("Fullscreen", 1); cfg.vsync = ini("VSync", 0); cfg.limiter = ini("Limiter", 1); cfg.diag = ini("Diag", 0); cfg.fps_set = ini("FPS", 60); cfg.vrr = ini("VRR", 0); cfg.peak = ini("Peak", 0);
     if (cfg.width < 640 || cfg.height < 360 || cfg.width > 16384 || cfg.height > 16384) {     /* 0 = desktop resolution */
         DEVMODEA dm; memset(&dm, 0, sizeof(dm)); dm.dmSize = sizeof(dm);
         if (EnumDisplaySettingsA(NULL, ENUM_CURRENT_SETTINGS, &dm) && dm.dmPelsWidth) { cfg.width = dm.dmPelsWidth; cfg.height = dm.dmPelsHeight; }

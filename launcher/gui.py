@@ -14,6 +14,7 @@ from texts import T, tr  # noqa: E402
 VERSION = open(os.path.join(core.ROOT, 'VERSION')).read().strip() if os.path.exists(os.path.join(core.ROOT, 'VERSION')) else ''
 RESOLUTIONS = ['1280x720', '1920x1080', '1920x1200', '2560x1440', '2560x1600', '3440x1440', '3840x1600', '3840x2160', '5120x1440', '5120x2160']
 RATES = ['60', '90', '120', '144', '165', '180', '240', '360']
+PEAKS = ['auto', '400', '500', '600', '800', '1000', '1200', '1500', '2000', '3000', '4000']
 # Qt key -> Windows virtual key code (letters and digits are equal)
 VK = {Qt.Key_Left: 0x25, Qt.Key_Up: 0x26, Qt.Key_Right: 0x27, Qt.Key_Down: 0x28, Qt.Key_Return: 0x0D, Qt.Key_Enter: 0x0D, Qt.Key_Space: 0x20, Qt.Key_Escape: 0x1B, Qt.Key_Tab: 0x09,
       Qt.Key_Backspace: 0x08, Qt.Key_Shift: 0x10, Qt.Key_Control: 0x11, Qt.Key_Alt: 0x12, Qt.Key_Insert: 0x2D, Qt.Key_Home: 0x24, Qt.Key_End: 0x23, Qt.Key_PageUp: 0x21, Qt.Key_PageDown: 0x22,
@@ -101,7 +102,9 @@ class Backend(QObject):
         if page == 'display':
             row('resolution', 'choice', f'{tr("native")} ({w} × {h})' if s['resolution'] == 'auto' else s['resolution'].replace('x', ' × '))
             row('fps', 'choice', f'{tr("auto_fps")} ({self.rate_text()})' if s['fps'] == 'auto' else s['fps'] + ' fps')
-            for k in ('vrr', 'vsync', 'fullscreen') + (() if core.WIN else ('gamescope',)): toggle(k)
+            for k in ('vrr', 'vsync', 'fullscreen', 'hdr'): toggle(k)
+            if s['hdr']: slider('hdr_white', 100, 400, f'{s["hdr_white"]} nits'); row('hdr_peak', 'choice', tr('auto_fps') if s['hdr_peak'] == 'auto' else s['hdr_peak'] + ' nits')
+            if not core.WIN: toggle('gamescope')
             slider('volume', 0, 100, f'{s["volume"]} %' if s['volume'] else tr('off'))
         elif page == 'controls':
             slider('rumble', 0, 100, f'{s["rumble"]} %' if s['rumble'] else tr('off')); slider('force', 0, 100, f'{s["force"]} %' if s['force'] else tr('off')); toggle('invert_force')
@@ -123,16 +126,17 @@ class Backend(QObject):
         def cycle(options, cur): i = options.index(cur) if cur in options else 0; return options[(i + d) % len(options)]
         if key == 'resolution': w, h, _ = self.screen(); s[key] = cycle(['auto'] + [r for r in RESOLUTIONS if r != f'{w}x{h}'], s[key])
         elif key == 'fps': s[key] = cycle(['auto'] + RATES, s[key])
+        elif key == 'hdr_peak': s[key] = cycle(PEAKS, s[key])
         elif key == 'runner': s[key] = cycle([''] + self._runners, s[key])
-        elif key in ('volume', 'rumble', 'force', 'range', 'deadzone', 'curve'):
-            lo, hi, st = dict(volume=(0, 100, 5), rumble=(0, 100, 10), force=(0, 100, 10), range=(40, 100, 5), deadzone=(0, 40, 1), curve=(10, 30, 1))[key]; s[key] = min(hi, max(lo, s[key] + d * st))
+        elif key in ('volume', 'rumble', 'force', 'range', 'deadzone', 'curve', 'hdr_white'):
+            lo, hi, st = dict(volume=(0, 100, 5), rumble=(0, 100, 10), force=(0, 100, 10), range=(40, 100, 5), deadzone=(0, 40, 1), curve=(10, 30, 1), hdr_white=(100, 400, 10))[key]; s[key] = min(hi, max(lo, s[key] + d * st))
         elif isinstance(s.get(key), bool): s[key] = not s[key]
         else: return
         self.store()
 
     @Slot(str, float)
     def slide(self, key, frac):
-        lo, hi, st = dict(volume=(0, 100, 5), rumble=(0, 100, 5), force=(0, 100, 5), range=(40, 100, 5), deadzone=(0, 40, 1), curve=(10, 30, 1))[key]
+        lo, hi, st = dict(volume=(0, 100, 5), rumble=(0, 100, 5), force=(0, 100, 5), range=(40, 100, 5), deadzone=(0, 40, 1), curve=(10, 30, 1), hdr_white=(100, 400, 10))[key]
         v = min(hi, max(lo, round((lo + frac * (hi - lo)) / st) * st))
         if v != self.s[key]: self.s[key] = v; self.store()
 

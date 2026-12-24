@@ -32,7 +32,7 @@ void opt_init(void)
     if (cfg.width && cfg.height) wsprintfA(n, "%dx%d", cfg.width, cfg.height); else lstrcpyA(n, "auto");
     put("resolution", n); if (cfg.fps_set) wsprintfA(n, "%d", cfg.fps_set); else lstrcpyA(n, "auto");
     put("fps", n); put("vrr", cfg.vrr ? "1" : "0"); put("vsync", cfg.vsync ? "1" : "0"); put("fullscreen", cfg.fullscreen ? "1" : "0"); put("diag", cfg.diag ? "1" : "0"); put("volume", "100");
-    put("rumble", "100"); put("force", "70"); put("invert_force", "0"); put("deadzone", "8"); put("curve", "14"); put("range", "100"); for (i = 0; i < NFUNC; i++) put(functions[i].name, functions[i].def);
+    put("hdr", "0"); put("hdr_white", "200"); put("hdr_peak", "auto"); put("rumble", "100"); put("force", "70"); put("invert_force", "0"); put("deadzone", "8"); put("curve", "14"); put("range", "100"); for (i = 0; i < NFUNC; i++) put(functions[i].name, functions[i].def);
     if (f != INVALID_HANDLE_VALUE) { ReadFile(f, b, sizeof(b) - 1, &r, NULL); CloseHandle(f); b[r] = 0; }
     for (p = b; *p; p = e) { e = p + strcspn(p, "\r\n"); if (*e) *e++ = 0; if (*p != '#' && (v = strchr(p, '='))) { *v++ = 0; put(p, v); } }
     for (i = 0; i < nopt; i++) lstrcpyA(opt[i].old, opt[i].v);
@@ -46,6 +46,9 @@ static const opt_row picture[] = {
     { "vrr", "Variable refresh rate (VRR)", "Stays just below the refresh rate so that FreeSync / G-SYNC is active.", O_TOGGLE, 0, 0, 0 },
     { "vsync", "VSync", "Only useful without VRR: no tearing, slightly more latency.", O_TOGGLE, 0, 0, 0 },
     { "fullscreen", "Fullscreen", "Borderless fullscreen. Off: a normal window.", O_TOGGLE, 0, 0, 0 },
+    { "hdr", "HDR", "Bright parts of the scene use the range of an HDR display. Used after a restart of the game.", O_TOGGLE, 0, 0, 0 },
+    { "hdr_white", "HDR: brightness", "Brightness of the normal picture and of the menus. Takes effect at once.", O_SLIDER, 100, 400, 10 },
+    { "hdr_peak", "HDR: peak brightness", "Brightest highlights. Should match what the display can do.", O_CHOICE, 0, 0, 0 },
     { "gamescope", "gamescope", "Runs the game inside gamescope. Used after a restart of the game.", O_TOGGLE, 0, 0, 0 },
     { "volume", "Volume", "Volume of the game.", O_SLIDER, 0, 100, 5 } };
 static const opt_row controls[] = {
@@ -71,9 +74,9 @@ const char *const opt_pages[OPT_PAGES] = { "Display & Sound", "Controls", "Mappi
 static int changed(const char *k) { int i = find(k); return i >= 0 && strcmp(opt[i].v, opt[i].old); }
 const opt_row *opt_rows(int page, int i)      /* NULL behind the last one */
 {
-    static const struct { const opt_row *r; int n; } pages[OPT_PAGES] = { { picture, 7 }, { controls, 7 }, { mapping, 18 }, { system_, 2 } }; int k;
-    for (k = 0; k < pages[page].n; k++) { const opt_row *r = &pages[page].r[k]; if (r->kind == O_TOGGLE && find(r->key) < 0) continue; if (!i--) return r; }
-    return !i && (page == 0 || page == 3) && (changed("resolution") || changed("gamescope") || changed("camera")) ? &restart_row : NULL;
+    static const struct { const opt_row *r; int n; } pages[OPT_PAGES] = { { picture, 10 }, { controls, 7 }, { mapping, 18 }, { system_, 2 } }; int k;
+    for (k = 0; k < pages[page].n; k++) { const opt_row *r = &pages[page].r[k]; if ((r->kind == O_TOGGLE && find(r->key) < 0) || (!strncmp(r->key, "hdr_", 4) && !hdr_on)) continue; if (!i--) return r; }
+    return !i && (page == 0 || page == 3) && (changed("resolution") || changed("gamescope") || changed("hdr") || changed("camera")) ? &restart_row : NULL;
 }
 
 static void source_name(const char *s, char *o)
@@ -92,9 +95,10 @@ void opt_text(const opt_row *r, char *o)      /* o: 200 characters */
 {
     const char *v = opt_get(r->key); char b[236], n[48], *t, *e; int x, y; o[0] = 0;
     if (r->kind == O_TOGGLE) lstrcpyA(o, atoi(v) ? "On" : "Off");
-    else if (r->kind == O_SLIDER) { x = atoi(v); if (!strcmp(r->key, "curve")) wsprintfA(o, "%d.%d", x / 10, x % 10); else if (!x && strcmp(r->key, "deadzone")) lstrcpyA(o, "Off"); else wsprintfA(o, "%d %%", x); }
+    else if (r->kind == O_SLIDER) { x = atoi(v); if (!strcmp(r->key, "hdr_white")) wsprintfA(o, "%d nits", x); else if (!strcmp(r->key, "curve")) wsprintfA(o, "%d.%d", x / 10, x % 10); else if (!x && strcmp(r->key, "deadzone")) lstrcpyA(o, "Off"); else wsprintfA(o, "%d %%", x); }
     else if (!strcmp(r->key, "resolution")) { if (!strcmp(v, "auto")) { screen_size(&x, &y, NULL); wsprintfA(o, "Screen (%d x %d)", x, y); } else lstrcpynA(o, v, 40); }
     else if (!strcmp(r->key, "fps")) { if (!strcmp(v, "auto")) wsprintfA(o, "Like the screen (%d fps)", cfg.fps); else wsprintfA(o, "%s fps", v); }
+    else if (!strcmp(r->key, "hdr_peak")) { if (!strcmp(v, "auto")) wsprintfA(o, "Like the screen (%d nits)", hdr_peak()); else wsprintfA(o, "%s nits", v); }
     else if (r->kind == O_BIND) {
         lstrcpynA(b, v, 236); for (t = b; t; t = e) { e = strchr(t, ','); if (e) *e++ = 0; if (!*t || !strncmp(t, "joy:*", 5)) continue; source_name(t, n); if (lstrlenA(o) + lstrlenA(n) > 190) break; if (*o) lstrcatA(o, "   |   "); lstrcatA(o, n); }
         if (!*o) lstrcpyA(o, "not set");
@@ -106,15 +110,15 @@ static void changed_now(const char *k)
 {
     store(); if (!strcmp(k, "volume")) sound_volume(opt_int(k)); else if (!strcmp(k, "diag")) cfg.diag = opt_int(k);
     else if (!strcmp(k, "fps") || !strcmp(k, "vrr") || !strcmp(k, "vsync") || !strcmp(k, "fullscreen")) { cfg.fps_set = opt_int("fps"); cfg.vrr = opt_int("vrr"); cfg.vsync = opt_int("vsync"); cfg.fullscreen = opt_int("fullscreen"); video_apply(); }
-    else shm->options++;
+    else if (strncmp(k, "hdr", 3)) shm->options++;      /* hdr.c looks at its options itself */
 }
 void opt_step(const opt_row *r, int d, int wrap)      /* wrap: with the select button, for devices without left and right */
 {
-    static const char *const res[] = { "auto", "1280x720", "1920x1080", "1920x1200", "2560x1440", "2560x1600", "3440x1440", "3840x1600", "3840x2160", "5120x1440", "5120x2160" }, *const rate[] = { "auto", "60", "90", "120", "144", "165", "180", "240", "360" };
+    static const char *const res[] = { "auto", "1280x720", "1920x1080", "1920x1200", "2560x1440", "2560x1600", "3440x1440", "3840x1600", "3840x2160", "5120x1440", "5120x2160" }, *const rate[] = { "auto", "60", "90", "120", "144", "165", "180", "240", "360" }, *const peak[] = { "auto", "400", "500", "600", "800", "1000", "1200", "1500", "2000", "3000", "4000" };
     char n[16]; int x, i, c; const char *v = opt_get(r->key), *const *l;
     if (r->kind == O_TOGGLE) put(r->key, atoi(v) ? "0" : "1");
     else if (r->kind == O_SLIDER) { x = atoi(v) + d * r->step; if (x < r->lo) x = r->lo; if (x > r->hi) x = wrap ? r->lo : r->hi; if (x == atoi(v)) return; wsprintfA(n, "%d", x); put(r->key, n); }
-    else if (r->kind == O_CHOICE) { x = !strcmp(r->key, "fps"); l = x ? rate : res; c = x ? 9 : 11; for (i = 0; i < c && strcmp(l[i], v); i++) {} i = i == c ? 0 : (i + d + c) % c; put(r->key, l[i]); }
+    else if (r->kind == O_CHOICE) { x = !strcmp(r->key, "fps"); l = x ? rate : !strcmp(r->key, "hdr_peak") ? peak : res; c = x ? 9 : 11; for (i = 0; i < c && strcmp(l[i], v); i++) {} i = i == c ? 0 : (i + d + c) % c; put(r->key, l[i]); }
     else return;
     changed_now(r->key);
 }

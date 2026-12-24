@@ -1,7 +1,7 @@
 #ifndef D3_LOADER_H
 #define D3_LOADER_H
 #include "shared.h"
-extern struct d3cfg { int width, height, fullscreen, fps, fps_set /* 0 = like the display */, vsync, limiter, diag, vrr; } cfg;
+extern struct d3cfg { int width, height, fullscreen, fps, fps_set /* 0 = like the display */, vsync, limiter, diag, vrr, peak /* of the display in nits, 0 = ask DXGI */; } cfg;
 extern d3_shared *shm;
 void d3log(const char *fmt, ...);
 int patch(DWORD va, const void *data, int n);
@@ -24,6 +24,10 @@ typedef struct { const char *key, *label, *hint; int kind, lo, hi, step; } opt_r
 #define OPT_PAGES 4
 extern const char *const opt_pages[OPT_PAGES];
 void opt_init(void); const char *opt_get(const char *k); int opt_int(const char *k); const opt_row *opt_rows(int page, int i); void opt_text(const opt_row *r, char *o); void opt_step(const opt_row *r, int d, int wrap); void opt_reset_map(void); void opt_bind(const char *k, const char *src);
+/* hdr.c */
+struct IDXGIFactory; struct IDXGISwapChain; struct IUnknown; struct ID3D11Texture2D;
+extern int hdr_on; void *hook_vt(void *obj, int slot, void *fn);
+int hdr_wanted(struct IDXGIFactory *f, HWND w); int hdr_init(struct IUnknown *device, struct IDXGISwapChain *sc); void hdr_convert(struct IDXGISwapChain *sc); int hdr_peak(void); struct ID3D11Texture2D *hdr_screen(struct IDXGISwapChain *sc);
 /* menu.c */
-struct IDXGISwapChain; int menu_step(struct IDXGISwapChain *sc); void menu_present(struct IDXGISwapChain *sc);
+int menu_step(struct IDXGISwapChain *sc); void menu_present(struct IDXGISwapChain *sc);
 #endif
