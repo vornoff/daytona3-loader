@@ -23,7 +23,7 @@ You need your own copy of the game. No game files are included, and the game fol
 
 ![Pause menu in a race](docs/screenshots/menu-paused.jpg)
 
-[Download](../../releases/latest) · [Technical notes](docs/TECHNICAL.md)
+[Download](../../releases/latest)
 
 ## Support
 
@@ -263,7 +263,7 @@ packaging/build-windows.sh
 | `input/` | input program (C, SDL 2) |
 | `launcher/` | launcher window and command line (Python, Qt Quick) |
 | `packaging/` | AppImage and Windows package |
-| `docs/` | technical notes |
+| `docs/` | screenshots |
 
 `build/d3input selftest` checks the input program with virtual devices.
 
