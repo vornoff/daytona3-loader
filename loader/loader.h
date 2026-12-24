@@ -15,6 +15,9 @@ void record_tracked(void *entry); void record_mark(void *mem, void *entry); void
 void record_free(int on);
 /* pause.c */
 void pause_init(void); void game_pause(int on); void sound_volume(int percent); void sound_frame(void);
+/* champ.c */
+extern struct champ { int race /* next race, 1 or 2 */, place[3], time[3], lap[3]; } champ;
+int champ_step(void); void champ_resume(void); void champ_forget(void);
 /* options.c */
 enum { O_CHOICE, O_SLIDER, O_TOGGLE, O_ACTION, O_BIND };
 typedef struct { const char *key, *label, *hint; int kind, lo, hi, step; } opt_row;

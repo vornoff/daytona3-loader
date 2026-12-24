@@ -134,7 +134,7 @@ static void game_graphics(int on)
 }
 
 /* ---- pages ---- */
-enum { PG_MAIN, PG_OPTIONS, PG_QUIT };
+enum { PG_MAIN, PG_OPTIONS, PG_QUIT, PG_CHAMP };
 static int page, cur; static const char *const main_items[] = { "Continue", "Options", "Quit game" };      /* in the order of the pages */
 #define MAIN_ITEMS 3
 #define ROWS 9      /* visible rows of the options */
@@ -162,19 +162,32 @@ static void paint_options(void)
         text(960, 580, 34, 0, 1, DIM, 1, "Replaces the mapping for this type of device. Delete clears everything, waiting cancels.");
     }
 }
+/* the finished races of a saved championship */
+static void paint_champ(void)
+{
+    static const char *const track[] = { "Daytona International Speedway", "Lakeside Castle", "Metro City" }, *const place[] = { "1st", "2nd", "3rd" }; char s[80]; int i;
+    for (i = 0; i <= champ.race; i++) {
+        float y = 590 + i * 62; int t = champ.time[i]; box(120, y, 1100, 54, 0, 0x151922, .8f); if (i == champ.race) box(120, y, 8, 54, 0, HOT, 1);
+        wsprintfA(s, "Race %d", i + 1); text(152, y + 3, 36, 0, 0, DIM, 1, s); text(290, y + 3, 36, 0, 0, WHITE, 1, track[i]);
+        if (i == champ.race) { text(1196, y + 3, 36, 0, 2, GOLD, 1, "Next"); continue; }
+        text(960, y + 3, 36, 0, 2, GOLD, 1, place[champ.place[i]]); wsprintfA(s, "%d'%02d\"%02d", t / 3840, t / 64 % 60, t % 64 * 100 / 64); text(1196, y + 3, 36, 0, 2, WHITE, 1, s);
+    }
+}
 static void paint(void)
 {
-    static const char *const titles[] = { "PAUSED", "OPTIONS", "QUIT GAME?" }; static const char *const yesno[] = { "No, go back", "Yes, quit" };
-    const char *const *it = page == PG_QUIT ? yesno : main_items; int i, x, y, n = page == PG_QUIT ? 2 : MAIN_ITEMS; float g;
+    static const char *const titles[] = { "PAUSED", "OPTIONS", "QUIT GAME?", "CHAMPIONSHIP" }; static const char *const yesno[] = { "No, go back", "Yes, quit" };
+    char go_on[40]; const char *const resume[] = { go_on, "Start over" };
+    const char *const *it = page == PG_QUIT ? yesno : page == PG_CHAMP ? resume : main_items; int i, x, y, n = page == PG_MAIN ? MAIN_ITEMS : 2; float g; wsprintfA(go_on, "Continue with race %d", champ.race + 1);
     for (x = 0; x < pw; x++) { float a = .60f + (page == PG_OPTIONS ? .22f : .32f * edge(1 - (x - ox) / (1000 * u))); px[x] = (DWORD)(a * 255) << 24 | (DWORD)(a * (BG & 255)) << 16 | (DWORD)(a * (BG >> 8 & 255)) << 8 | (DWORD)(a * (BG >> 16)); }
     for (y = 1; y < ph; y++) memcpy(px + y * pw, px, pw * 4);
     box(120, 118, 10, 150, 0, HOT, 1);
     text(158, 92, 34, 0, 0, GOLD, 1, "DAYTONA CHAMPIONSHIP USA"); text(154, 124, 132, 1, 0, WHITE, 1, titles[page]);
-    if (page == PG_MAIN || page == PG_QUIT) {
+    if (page != PG_OPTIONS) {
         for (i = 0; i < n; i++) { g = 360 + i * 92; if (i == cur) box(120, g, 560, 76, 20, HOT, 1); else box(120, g, 560, 76, 20, 0x151922, .75f); text(172, g + 9, 50, 0, 0, i == cur ? 0xffffff : WHITE, i == cur ? 1 : .8f, it[i]); }
+        if (page == PG_CHAMP) paint_champ();
     } else paint_options();
     box(120, 1006, 1680, 2, 0, 0x252b38, 1);
-    text(120, 1016, 30, 0, 0, DIM, 1, page == PG_OPTIONS ? "A / Cross / Enter:  Select        Left / Right:  Change        L1 / R1:  Page        B / Circle / Esc:  Back" : "A / Cross / Enter:  Select        B / Circle / Esc:  Back");
+    text(120, 1016, 30, 0, 0, DIM, 1, page == PG_OPTIONS ? "A / Cross / Enter:  Select        Left / Right:  Change        L1 / R1:  Page        B / Circle / Esc:  Back" : page == PG_CHAMP ? "A / Cross / Enter:  Select" : "A / Cross / Enter:  Select        B / Circle / Esc:  Back");
 }
 
 /* ---- input ---- */
@@ -234,20 +247,22 @@ static void options(IDXGISwapChain *sc, DWORD k)      /* k: new presses */
     else if (!strcmp(r->key, "test_rumble")) shm->test_rumble++;
     else if (!strcmp(r->key, "restart")) { d3log("restart from the menu"); shm->restart = 1; shm->quit = 1; ExitProcess(0); }
 }
-/* called before a picture is shown; 1: the game stood still */
+/* called once per logic step, before a picture is shown; 1: the game stood still */
 int menu_step(IDXGISwapChain *sc)
 {
-    static DWORD last; static int broken; DWORD b = shm->buttons, e = b & ~last, k; int dirty = 1, i; last = b;
-    if (!(e >> B_MENU & 1) || broken) return 0;
+    static DWORD last; static int broken; DWORD b = shm->buttons, e = b & ~last, k; int dirty = 1, i, ask = champ_step(); last = b;
+    if (!(ask || e >> B_MENU & 1) || broken) return 0;
     if (!prepare(sc)) { broken = 1; return 0; }
-    game_pause(1); shm->motor = 0; copy_back(sc, 0); game_graphics(0); page = PG_MAIN; cur = 0; held = ~0u;
+    game_pause(1); shm->motor = 0; copy_back(sc, 0); game_graphics(0); page = ask ? PG_CHAMP : PG_MAIN; cur = 0; held = ~0u;
     for (;;) {
         pump(); k = pressed(); if (k) dirty = 1;
+        if (page == PG_CHAMP) k &= ~(N_MENU | N_BACK);      /* has to be answered */
         if (k & N_MENU) { if (page == PG_MAIN) break; k = N_BACK; }
         if (k & N_BACK) { if (page == PG_MAIN) break; cur = page; page = PG_MAIN; k = 0; }
         if (page == PG_OPTIONS) { if (k) options(sc, k); k = 0; }
-        i = page == PG_QUIT ? 2 : MAIN_ITEMS; if (k & (N_UP | N_LEFT)) cur = (cur + i - 1) % i; if (k & (N_DOWN | N_RIGHT)) cur = (cur + 1) % i;      /* left and right as well: wheels have nothing else */
+        i = page == PG_MAIN ? MAIN_ITEMS : 2; if (k & (N_UP | N_LEFT)) cur = (cur + i - 1) % i; if (k & (N_DOWN | N_RIGHT)) cur = (cur + 1) % i;      /* left and right as well: wheels have nothing else */
         if (k & (N_OK | N_START)) {
+            if (page == PG_CHAMP) { if (cur) champ_forget(); else champ_resume(); break; }
             if (page == PG_MAIN) { if (cur == 0) break; page = cur; cur = tab = top_row = 0; }
             else { if (cur) { d3log("quit from the menu"); shm->quit = 1; ExitProcess(0); } page = PG_MAIN; cur = PG_QUIT; }
         }

@@ -53,6 +53,8 @@ launcher refuses other versions before anything is patched.
   steering force on wheels, both adjustable.
 - **Pause menu.** Pauses the game at any point, with sound, vibration and the race clock standing still. All options for
   display, sound, controls and mapping can be changed there while the game is running.
+- **Championship progress.** Saved after every race you qualify in, so a championship can be continued later, even after
+  a lost race or a restart of the game.
 - **Saves.** High scores and cabinet settings are kept apart from the game folder and backed up before a start
   whenever they have changed.
 - **Cabinet test menu**, started from the launcher.
@@ -142,6 +144,15 @@ select it and press the new button or key, or move the axis or pedal; Delete cle
 
 Wheels use their first axis for steering and common pedal axes by default. If the pedals do not fit, assign them on
 the *Mapping* page.
+
+### Championship
+
+A championship has three races, and the first three places qualify for the next one. As soon as you have qualified, the
+loader saves places and times. When you choose *Championship* again, it asks whether to continue with the next race or to
+start over. You choose car and transmission again.
+
+The progress stays when you lose a race or quit, so you can repeat the race. It is deleted when you reach the goal of the
+third race or choose *Start over*.
 
 ### Frame rate and VRR
 
