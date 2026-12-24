@@ -19,9 +19,9 @@ It consists of
 
 You need your own copy of the game. No game files are included, and the game folder is never modified.
 
-![Launcher](docs/screenshots/drive.png)
+![Launcher, Drive page](docs/screenshots/drive.png)
 
-![Display settings](docs/screenshots/display.png)
+![Pause menu in a race](docs/screenshots/menu-paused.jpg)
 
 [Download](../../releases/latest) · [Technical notes](docs/TECHNICAL.md) · [Plan](PLAN.md)
 
@@ -129,6 +129,10 @@ The launcher has five pages:
 - **Mapping**: select a function, then press a button or move an axis or pedal.
 - **System**: game folder, GE-Proton (Linux), cabinet test menu, camera, saves, log and diagnostics.
 
+| Display & Sound | Controls |
+|---|---|
+| ![Launcher, Display & Sound page](docs/screenshots/display.png) | ![Launcher, Controls page](docs/screenshots/controls.png) |
+
 ### Default controls
 
 | Function | Controller | Keyboard |
@@ -156,6 +160,12 @@ first.
 (Page Up and Page Down) change the page. Everything takes effect at once, only resolution, gamescope and camera need a
 restart; *Restart the game now* appears when one of them was changed. The launcher keeps the changes. To map a function,
 select it and press the new button or key, or move the axis or pedal; Delete clears it.
+
+![Pause menu, Display & Sound options](docs/screenshots/menu-display.jpg)
+
+| Controls | System |
+|---|---|
+| ![Pause menu, Controls options](docs/screenshots/menu-controls.jpg) | ![Pause menu, System options](docs/screenshots/menu-system.jpg) |
 
 Wheels use their first axis for steering and common pedal axes by default. If the pedals do not fit, assign them on
 the *Mapping* page.
