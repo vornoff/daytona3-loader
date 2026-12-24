@@ -129,9 +129,9 @@ The launcher has five pages:
 - **Mapping**: select a function, then press a button or move an axis or pedal.
 - **System**: game folder, GE-Proton (Linux), cabinet test menu, camera, saves, log and diagnostics.
 
-| Display & Sound | Controls |
-|---|---|
-| ![Launcher, Display & Sound page](docs/screenshots/display.png) | ![Launcher, Controls page](docs/screenshots/controls.png) |
+![Launcher, Display & Sound page](docs/screenshots/display.png)
+
+![Launcher, Controls page](docs/screenshots/controls.png)
 
 ### Default controls
 
@@ -163,9 +163,9 @@ select it and press the new button or key, or move the axis or pedal; Delete cle
 
 ![Pause menu, Display & Sound options](docs/screenshots/menu-display.jpg)
 
-| Controls | System |
-|---|---|
-| ![Pause menu, Controls options](docs/screenshots/menu-controls.jpg) | ![Pause menu, System options](docs/screenshots/menu-system.jpg) |
+![Pause menu, Controls options](docs/screenshots/menu-controls.jpg)
+
+![Pause menu, System options](docs/screenshots/menu-system.jpg)
 
 Wheels use their first axis for steering and common pedal axes by default. If the pedals do not fit, assign them on
 the *Mapping* page.
