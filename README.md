@@ -23,7 +23,7 @@ You need your own copy of the game. No game files are included, and the game fol
 
 ![Pause menu in a race](docs/screenshots/menu-paused.jpg)
 
-[Download](../../releases/latest) · [Technical notes](docs/TECHNICAL.md) · [Plan](PLAN.md)
+[Download](../../releases/latest) · [Technical notes](docs/TECHNICAL.md)
 
 ## Support
 
