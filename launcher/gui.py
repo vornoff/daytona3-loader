@@ -40,7 +40,7 @@ class Backend(QObject):
     changed = Signal(); live = Signal(); menu = Signal(int); learned = Signal(); _ui = Signal(object)
 
     def __init__(self):
-        super().__init__(); self.s = core.load(); self.game = None; self.mon = None; self._devices = []; self._busy = False; self._status = ''; self._problem = ''; self._learn = ''; self._progress = -1.0; self._sure = False
+        super().__init__(); self.s = core.load(); self.game = None; self.mon = None; self._devices = []; self._busy = False; self._status = ''; self._problem = ''; self._learn = ''; self._progress = -1.0
         self._live = [0, 0, 0, 0]; self._runners = [] if core.WIN else core.find_runners(); self.quitting = False
         self._ui.connect(lambda f: f(), Qt.QueuedConnection); self.check()
         self.dev_timer = QTimer(self, interval=4000); self.dev_timer.timeout.connect(self.scan); self.dev_timer.start(); self.scan(); self.start_monitor()
@@ -114,8 +114,7 @@ class Backend(QObject):
             if not core.WIN:
                 own = core.bundled_runner(); auto = own or next(iter(self._runners), '')
                 row('runner', 'choice', os.path.basename(s['runner']) or (f'{tr("built_in" if own else "newest")} ({os.path.basename(auto)})' if auto else tr('none')))
-            row('testmenu', 'action', tr('run')); toggle('camera'); row('saves', 'action', tr('open'))
-            n = core.states_size(); row('clear_states', 'action', tr('again') if self._sure else f'{n / 1e9:.1f} GB' if n else tr('none')); row('log', 'action', tr('open')); toggle('diag')
+            row('testmenu', 'action', tr('run')); toggle('camera'); row('saves', 'action', tr('open')); row('log', 'action', tr('open')); toggle('diag')
         return out
 
     @Slot(str, int)
@@ -144,10 +143,6 @@ class Backend(QObject):
         """Actions without a dialog; 'game_folder' is handled by the window."""
         if key == 'test_rumble' and not self.game: self.bg(lambda: subprocess.run([core.input_program(), 'rumble', core.INPUT_INI], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10, **core.NO_WINDOW))
         elif key == 'reset_map': self.s['bindings'] = dict(core.BINDINGS); self.store()
-        elif key == 'clear_states' and not self.game and core.states_size():      # asks once more on the button itself
-            if self._sure: core.clear_states(); self._sure = False
-            else: self._sure = True; QTimer.singleShot(4000, lambda: (setattr(self, '_sure', False), self.changed.emit()))
-            self.changed.emit()
         elif key == 'testmenu' and not self._problem: self.launch(True)
         elif key == 'saves': os.makedirs(core.SAVES, exist_ok=True); QDesktopServices.openUrl(QUrl.fromLocalFile(core.DATA))
         elif key == 'log' and os.path.exists(core.LOG): QDesktopServices.openUrl(QUrl.fromLocalFile(core.LOG))

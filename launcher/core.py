@@ -10,9 +10,8 @@
 The game folder is only read. The game runs in a folder of its own that links to the game files:
   <data>/runtime/Daytona        copy of Daytona.exe, loader DLL, settings; links to everything else
   <data>/saves/{GameData,ShellData}   the files the game writes (high scores, operator settings, logs)
-  <data>/saves/states                 save states: slotN.d3s and the data they share, store.bin and store.idx
 """
-import glob, hashlib, json, os, re, shutil, signal, struct, subprocess, sys, tarfile, threading, time, urllib.request, zipfile
+import glob, hashlib, json, os, re, shutil, signal, subprocess, sys, tarfile, threading, time, urllib.request, zipfile
 
 WIN = os.name == 'nt'
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -27,22 +26,20 @@ else:
     DATA = os.path.join(os.environ.get('XDG_DATA_HOME') or os.path.join(HOME, '.local/share'), 'daytona3-loader')
 SETTINGS, INPUT_INI = os.path.join(CONFIG, 'settings.json'), os.path.join(CONFIG, 'input.ini')
 SAVES, RUNTIME, PREFIX, LOG = (os.path.join(DATA, n) for n in ('saves', 'runtime', 'prefix', 'last-run.log'))
-STATES = os.path.join(SAVES, 'states')
 EXE_SHA256 = '9464f87f650bb17cf551ce5e956a5fe5605881d7d5f55d6d14abcfc5c1d81ae4'
 GE_NAME = 'GE-Proton11-12-x86_64'
 GE_URL = 'https://github.com/GloriousEggroll/proton-ge-custom/releases/download/GE-Proton11-12/' + GE_NAME
 MIN_GE = (11, 0)
-STATE_VERSION = 3
 
 DEFAULTS = dict(game='', resolution='auto', fps='auto', vrr=True, vsync=False, fullscreen=True, gamescope=False, camera=False,
                 runner='', volume=100, rumble=100, force=70, invert_force=False, deadzone=8, curve=14, range=100, diag=False)
 FUNCTIONS = ['steer_left', 'steer_right', 'gas', 'brake', 'start', 'view1', 'view2', 'view3', 'view4', 'gear_up', 'gear_down',
-             'gear1', 'gear2', 'gear3', 'gear4', 'menu', 'quick_save', 'quick_load', 'quit']
+             'gear1', 'gear2', 'gear3', 'gear4', 'menu', 'quit']
 BINDINGS = dict(steer_left='pad:leftx-,key:0x25,joy:*:a0-', steer_right='pad:leftx+,key:0x27,joy:*:a0+',
                 gas='pad:righttrigger,pad:a,key:0x26,joy:*:a2~-', brake='pad:lefttrigger,pad:x,key:0x28,joy:*:a3~-', start='pad:start,key:0x0D',
                 view1='pad:dpup,key:0x31', view2='pad:dpdown,key:0x32', view3='pad:dpleft,key:0x33', view4='pad:dpright,key:0x34',
                 gear_up='pad:rightshoulder,key:0x41', gear_down='pad:leftshoulder,key:0x5A', gear1='', gear2='', gear3='', gear4='',
-                menu='pad:back,key:0x1B', quick_save='key:0x74', quick_load='key:0x77', quit='')
+                menu='pad:back,key:0x1B', quit='')
 
 
 class Problem(Exception):
@@ -261,43 +258,6 @@ def backup_saves():
     for p in old[:-9]: os.remove(p)
 
 
-# ---------------------------------------------------------------- save states (formats: loader/state.c, loader/pack.c)
-def states_size():
-    try: return sum(e.stat().st_size for e in os.scandir(STATES))
-    except OSError: return 0
-
-
-def clear_states():
-    for f in glob.glob(os.path.join(glob.escape(STATES), 'slot*.d3s')) + glob.glob(os.path.join(glob.escape(STATES), 'store.*')): os.remove(f)
-
-
-def tidy_states(limit=1 << 30):
-    """Rewrites the shared store without the parts that no state needs any more, if they take more than "limit" bytes."""
-    ent, idx, dat = struct.Struct('<16sqII'), os.path.join(STATES, 'store.idx'), os.path.join(STATES, 'store.bin')
-    for f in glob.glob(os.path.join(glob.escape(STATES), '*.tmp')): os.remove(f)
-    if not os.path.isfile(idx): return
-    used = set()
-    for p in glob.glob(os.path.join(glob.escape(STATES), 'slot*.d3s')):
-        with open(p, 'rb') as f:
-            h = f.read(64)
-            if len(h) < 64 or struct.unpack_from('<I', h)[0] != 0x53334433: return
-            if struct.unpack_from('<I', h, 4)[0] != STATE_VERSION: continue
-            n, at = struct.unpack_from('<II', h, 36); f.seek(at); k = f.read(n * 16)
-            if len(k) != n * 16: return
-            used.update(k[i:i + 16] for i in range(0, len(k), 16))
-    with open(idx, 'rb') as f: raw = f.read()
-    entries = [ent.unpack_from(raw, i) for i in range(0, len(raw) - ent.size + 1, ent.size)]
-    if sum(e[3] for e in entries if e[0] not in used) <= (limit if used else 0): return
-    pos = 0
-    with open(dat, 'rb') as src, open(dat + '.tmp', 'wb') as out, open(idx + '.tmp', 'wb') as oi:
-        for k, at, n, m in entries:
-            if k not in used: continue
-            src.seek(at); b = src.read(m)
-            if len(b) != m: return
-            out.write(b); oi.write(ent.pack(k, pos, n, m)); pos += m
-    os.replace(idx + '.tmp', idx + '.new'); os.remove(idx); os.replace(dat + '.tmp', dat); os.replace(idx + '.new', idx)
-
-
 def prepare_runtime(s):
     game = s['game']; check_game(game)
     for f in ('dinput8.dll', 'd3input.exe' if WIN else 'd3input'):
@@ -309,7 +269,6 @@ def prepare_runtime(s):
             tmp = own + '.new'; shutil.rmtree(tmp, ignore_errors=True)
             shutil.copytree(os.path.join(game, d), tmp, ignore=shutil.ignore_patterns('debug.txt', '.shaders')); os.rename(tmp, own)
         link(own, os.path.join(RUNTIME, d))
-    os.makedirs(STATES, exist_ok=True); tidy_states(); link(STATES, os.path.join(rd, 'states'))
     backup_saves()
     ini = os.path.join(SAVES, 'GameData', 'config.ini')                  # the cabinet's photo camera, off unless wanted
     if os.path.isfile(ini):
@@ -318,7 +277,7 @@ def prepare_runtime(s):
     for e in os.scandir(game):
         if e.name not in ('Daytona', 'GameData', 'ShellData') and e.is_dir(): link(e.path, os.path.join(RUNTIME, e.name))
     for e in os.scandir(os.path.join(game, 'Daytona')):
-        if e.name in ('Daytona.exe', 'states') or SKIP.match(e.name): continue
+        if e.name == 'Daytona.exe' or SKIP.match(e.name): continue
         link(e.path, os.path.join(rd, e.name))
     shutil.copyfile(os.path.join(game, 'Daytona', 'Daytona.exe'), os.path.join(rd, 'Daytona.exe'))
     shutil.copyfile(os.path.join(BUILD, 'dinput8.dll'), os.path.join(rd, 'dinput8.dll'))

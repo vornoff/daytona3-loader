@@ -60,18 +60,18 @@ static const opt_row mapping[] = {
 #define BIND(k, l) { k, l, "Press select, then the new button, axis, pedal or key. Delete on the keyboard clears it.", O_BIND, 0, 0, 0 }
     BIND("steer_left", "Steer left"), BIND("steer_right", "Steer right"), BIND("gas", "Accelerate / select"), BIND("brake", "Brake"), BIND("start", "Start"), BIND("view1", "View 1"), BIND("view2", "View 2"), BIND("view3", "View 3"), BIND("view4", "View 4"),
     BIND("gear_up", "Shift up"), BIND("gear_down", "Shift down"), BIND("gear1", "Gear 1 (H shifter)"), BIND("gear2", "Gear 2 (H shifter)"), BIND("gear3", "Gear 3 (H shifter)"), BIND("gear4", "Gear 4 (H shifter)"),
-    BIND("menu", "Pause menu"), BIND("quick_save", "Quick save"), BIND("quick_load", "Quick load"), BIND("quit", "Quit at once"),
+    BIND("menu", "Pause menu"), BIND("quit", "Quit at once"),
     { "reset_map", "Reset mapping", "Restores the default mapping.", O_ACTION, 0, 0, 0 } };
 static const opt_row system_[] = {
     { "camera", "Driver photo camera", "The cabinet takes photos of drivers. Used after a restart of the game.", O_TOGGLE, 0, 0, 0 },
     { "diag", "Diagnostics", "Writes detailed information to the log.", O_TOGGLE, 0, 0, 0 } };
-static const opt_row restart_row = { "restart", "Restart the game now", "For the changes that need it. Save your race first.", O_ACTION, 0, 0, 0 };
+static const opt_row restart_row = { "restart", "Restart the game now", "For the changes that need it. The running race is lost.", O_ACTION, 0, 0, 0 };
 const char *const opt_pages[OPT_PAGES] = { "Display & Sound", "Controls", "Mapping", "System" };
 
 static int changed(const char *k) { int i = find(k); return i >= 0 && strcmp(opt[i].v, opt[i].old); }
 const opt_row *opt_rows(int page, int i)      /* NULL behind the last one */
 {
-    static const struct { const opt_row *r; int n; } pages[OPT_PAGES] = { { picture, 7 }, { controls, 7 }, { mapping, 20 }, { system_, 2 } }; int k;
+    static const struct { const opt_row *r; int n; } pages[OPT_PAGES] = { { picture, 7 }, { controls, 7 }, { mapping, 18 }, { system_, 2 } }; int k;
     for (k = 0; k < pages[page].n; k++) { const opt_row *r = &pages[page].r[k]; if (r->kind == O_TOGGLE && find(r->key) < 0) continue; if (!i--) return r; }
     return !i && (page == 0 || page == 3) && (changed("resolution") || changed("gamescope") || changed("camera")) ? &restart_row : NULL;
 }

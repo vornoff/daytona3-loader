@@ -8,13 +8,13 @@
 #define D3_SHM_MAGIC 0x33444C44u          /* "DLD3" */
 #define D3_SHM_VERSION 3u
 
-enum { B_START, B_VIEW1, B_VIEW2, B_VIEW3, B_VIEW4, B_GEAR1, B_GEAR2, B_GEAR3, B_GEAR4, B_UP, B_DOWN, B_QUIT, B_MENU, B_SAVE, B_LOAD, B_COUNT };
+enum { B_START, B_VIEW1, B_VIEW2, B_VIEW3, B_VIEW4, B_GEAR1, B_GEAR2, B_GEAR3, B_GEAR4, B_UP, B_DOWN, B_QUIT, B_MENU, B_COUNT };
 
 /* functions and their default sources, see input/d3input.c; the same list is in launcher/core.py */
 #define D3_BINDINGS \
     { "steer_left", "pad:leftx-,key:0x25,joy:*:a0-" }, { "steer_right", "pad:leftx+,key:0x27,joy:*:a0+" }, { "gas", "pad:righttrigger,pad:a,key:0x26,joy:*:a2~-" }, { "brake", "pad:lefttrigger,pad:x,key:0x28,joy:*:a3~-" }, \
     { "start", "pad:start,key:0x0D" }, { "view1", "pad:dpup,key:0x31" }, { "view2", "pad:dpdown,key:0x32" }, { "view3", "pad:dpleft,key:0x33" }, { "view4", "pad:dpright,key:0x34" }, { "gear1", "" }, { "gear2", "" }, { "gear3", "" }, { "gear4", "" }, \
-    { "gear_up", "pad:rightshoulder,key:0x41" }, { "gear_down", "pad:leftshoulder,key:0x5A" }, { "quit", "" }, { "menu", "pad:back,key:0x1B" }, { "quick_save", "key:0x74" }, { "quick_load", "key:0x77" }
+    { "gear_up", "pad:rightshoulder,key:0x41" }, { "gear_down", "pad:leftshoulder,key:0x5A" }, { "quit", "" }, { "menu", "pad:back,key:0x1B" }
 
 typedef struct {
     volatile uint32_t magic, version;

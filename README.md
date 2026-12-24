@@ -53,9 +53,6 @@ launcher refuses other versions before anything is patched.
   steering force on wheels, both adjustable.
 - **Pause menu.** Pauses the game at any point, with sound, vibration and the race clock standing still. All options for
   display, sound, controls and mapping can be changed there while the game is running.
-- **Save states.** Six slots with preview pictures, one of them for quick save and quick load. A state can be saved and
-  loaded anywhere: in a race, in the menus or on the title screen. States stay after
-  the game is closed: start it again days later and go on in the middle of the race.
 - **Saves.** High scores and cabinet settings are kept apart from the game folder and backed up before a start
   whenever they have changed.
 - **Cabinet test menu**, started from the launcher.
@@ -67,8 +64,6 @@ launcher refuses other versions before anything is patched.
   centre, turn on *Controls → Invert force feedback*.
 - Pictures between two steps of the game add up to one step (1/60 s) of display latency. For the lowest latency, set
   *Display & Sound → Frame rate* to 60.
-- Save states need disk space: about 300 to 450 MB each, plus up to about 1 GB of graphics data that all of them share.
-- A new version of the loader may not be able to load the states of an older one.
 - Linked cabinets (multiplayer) are not supported.
 
 ## Installation
@@ -115,8 +110,7 @@ The launcher has five pages:
 - **Display & Sound**: resolution, frame rate, VRR, VSync, fullscreen, volume and, on Linux, gamescope.
 - **Controls**: strength of vibration and force feedback, dead zone, steering curve and range.
 - **Mapping**: select a function, then press a button or move an axis or pedal.
-- **System**: game folder, GE-Proton (Linux), cabinet test menu, camera, saves, deleting save states, log and
-  diagnostics.
+- **System**: game folder, GE-Proton (Linux), cabinet test menu, camera, saves, log and diagnostics.
 
 ### Default controls
 
@@ -129,16 +123,15 @@ The launcher has five pages:
 | View 1 to 4 | d-pad up, down, left, right | 1 to 4 |
 | Shift up / down | R1 / L1 | A / Z |
 | Pause menu | Share / Create / View | Esc |
-| Quick save / quick load | not set | F5 / F8 |
 | Quit at once | not set | not set |
 
 In the game's menus you choose by steering and confirm with the accelerator. The keyboard works while the game window
 has the focus.
 
-### Pause menu and save states
+### Pause menu
 
-Esc or the Share button opens the pause menu: *Continue*, *Save state*, *Load state*, *Options* and *Quit game*. Choose with the
-d-pad, the left stick or the arrow keys, confirm with A (cross) or Enter, go back with B (circle) or Esc. With a wheel,
+Esc or the Share button opens the pause menu: *Continue*, *Options* and *Quit game*. Choose with the d-pad,
+the left stick or the arrow keys, confirm with A (cross) or Enter, go back with B (circle) or Esc. With a wheel,
 steer to choose, confirm with the accelerator and go back with the brake; assign a button to *Mapping → Pause menu*
 first.
 
@@ -146,14 +139,6 @@ first.
 (Page Up and Page Down) change the page. Everything takes effect at once, only resolution, gamescope and camera need a
 restart; *Restart the game now* appears when one of them was changed. The launcher keeps the changes. To map a function,
 select it and press the new button or key, or move the axis or pedal; Delete clears it.
-
-Save states are kept in the folder *System → Open saves*. A state that was saved with another resolution can be loaded
-too; the game then runs in the resolution of the state. Loading takes 3 to 4 seconds after a new start and less than 2
-seconds later on.
-
-The game goes on right after a state was loaded, so be ready to steer. While data is loading, saving is not possible;
-the game says so, just try again a moment later. High scores and cabinet settings on disk are not reset by loading a
-state.
 
 Wheels use their first axis for steering and common pedal axes by default. If the pedals do not fit, assign them on
 the *Mapping* page.
