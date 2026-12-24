@@ -200,6 +200,15 @@ def wine_env(run):
     return e
 
 
+def wine_overrides():
+    """For the Windows package under Wine: the game must use the DLLs next to it, Wine's own shader compiler fails on its shaders.
+    Written to the settings of Wine for Daytona.exe only; WINEDLLOVERRIDES would not reach a program started from here."""
+    import ctypes, winreg
+    if not hasattr(ctypes.WinDLL('ntdll'), 'wine_get_version'): return
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r'Software\Wine\AppDefaults\Daytona.exe\DllOverrides') as k:
+        for dll in ('dinput8', 'd3dcompiler_46'): winreg.SetValueEx(k, dll, 0, winreg.REG_SZ, 'native,builtin')
+
+
 def prepare_prefix(run):
     mark = os.path.join(PREFIX, 'daytona3-loader'); want = os.path.basename(run) + ' 1\n'
     try:
@@ -313,7 +322,7 @@ class Game:
         with open(shm, 'wb') as f: f.write(bytes(512))
         self.inp = subprocess.Popen([input_program(), 'run', shm, self.opts], stdin=subprocess.DEVNULL, stdout=self.log, stderr=self.log, env=None if WIN else lib_env(), **NO_WINDOW)
         args = ['Daytona.exe'] + (['-t'] if self.test else [])
-        if WIN: self.proc = subprocess.Popen([os.path.join(rd, args[0])] + args[1:], cwd=rd, stdout=self.log, stderr=self.log)
+        if WIN: wine_overrides(); self.proc = subprocess.Popen([os.path.join(rd, args[0])] + args[1:], cwd=rd, stdout=self.log, stderr=self.log)
         else:
             self.env = wine_env(run); self.run = run; cmd = [run + '/files/bin/wine'] + args
             if s['gamescope'] and shutil.which('gamescope', path=self.env.get('PATH')):

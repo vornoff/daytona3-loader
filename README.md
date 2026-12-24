@@ -62,6 +62,8 @@ launcher refuses other versions before anything is patched.
 ## Known issues
 
 - The Windows version has only been tested with Wine so far, not on a real Windows PC.
+  With Wine it adds an entry for `Daytona.exe` to the DLL overrides of the prefix, because the game does not start with
+  Wine's own shader compiler.
 - Force feedback has only been tested with simulated wheels, not with real ones. If the wheel pulls away from the
   centre, turn on *Controls → Invert force feedback*.
 - Pictures between two steps of the game add up to one step (1/60 s) of display latency. For the lowest latency, set

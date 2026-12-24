@@ -371,6 +371,7 @@ int main(int argc, char **argv)
     timeBeginPeriod(1);
 #endif
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1"); SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
+    SDL_SetHint(SDL_HINT_JOYSTICK_RAWINPUT, "0");      /* XInput instead: under Wine raw input delivers the triggers only, no sticks and no buttons */
     SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS5_RUMBLE, "1"); SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS4_RUMBLE, "1");
     if (SDL_Init(SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER | SDL_INIT_HAPTIC | SDL_INIT_EVENTS)) { fprintf(stderr, "d3input: %s\n", SDL_GetError()); return 1; }
     load(!strcmp(mode, "run") && argc > 3 ? argv[3] : (!strcmp(mode, "monitor") || !strcmp(mode, "rumble")) && argc > 2 ? argv[2] : NULL);
