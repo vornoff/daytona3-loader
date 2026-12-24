@@ -69,6 +69,19 @@ launcher refuses other versions before anything is patched.
 - Pictures between two steps of the game add up to one step (1/60 s) of display latency. For the lowest latency, set
   *Display & Sound → Frame rate* to 60.
 - Linked cabinets (multiplayer) are not supported.
+- While the game runs, it opens a web page of its developers on port 23232, see
+  [The game's own web interface](#the-games-own-web-interface).
+
+## The game's own web interface
+
+While the game is running, `http://127.0.0.1:23232/` shows a page titled "NRT Web Interface". **This is not a feature of
+the loader.** It is a developer tool that is part of the game itself, and the loader neither adds, uses nor changes it.
+The page has windows for scene, lights, textures, resources and shaders. It is not needed for playing, and it is gone
+as soon as the game ends.
+
+The game opens the port on all network interfaces, not only for your own PC. Unless a firewall blocks it, other devices
+in your network can open the page too, and it does not ask for a password. If you do not want that, block incoming
+connections to TCP port 23232 in your firewall; the game does not need them.
 
 ## Installation
 
