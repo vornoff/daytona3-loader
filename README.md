@@ -33,11 +33,6 @@ If you want to support the project, you can buy me a döner:
   <a href="https://www.buymeacoffee.com/vornoff"><img src="https://img.buymeacoffee.com/button-api/?text=Buy%20me%20a%20d%C3%B6ner&amp;emoji=%F0%9F%A5%99&amp;slug=vornoff&amp;button_colour=941F29&amp;font_colour=FFF3D6&amp;font_family=Cookie&amp;outline_colour=000000&amp;coffee_colour=ffffff" alt="Buy me a döner" /></a>
 </p>
 
-## Supported version
-
-Only `Daytona.exe` with SHA-256 `9464f87f650bb17cf551ce5e956a5fe5605881d7d5f55d6d14abcfc5c1d81ae4` is supported. The
-launcher refuses other versions before anything is patched.
-
 ## Features
 
 - **Correct speed.** The game computes one step per picture and therefore runs too fast on fast displays. The loader
@@ -245,7 +240,7 @@ To update, replace the AppImage or the unpacked Windows folder. Settings and sav
 
 | Problem | Try |
 |---|---|
-| *This version of Daytona.exe is not supported* | the EXE is a different or modified version, see [Supported version](#supported-version) |
+| *This Daytona.exe does not work with the loader* | the file is damaged, encrypted or from a different version of the game |
 | AppImage does not start, message about `fusermount` | install `fuse3` or start it with `--appimage-extract-and-run`; FUSE 2 is not needed |
 | Game ends right after the start | *System → Open log*; on Linux check that Vulkan works (`vulkaninfo`) |
 | Controller is not detected | check whether `status` on the command line lists it |

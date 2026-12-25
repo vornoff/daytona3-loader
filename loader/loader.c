@@ -47,6 +47,20 @@ static int check(DWORD va, const char *hex)
     for (; hex[0]; hex += 2, p++) { char b[3] = { hex[0], hex[1], 0 }; if (*p != (unsigned char)strtoul(b, NULL, 16)) { d3log("unexpected byte at %p", (void *)p); return 0; } }
     return 1;
 }
+/* Code the loader builds on, "address=bytes;". Everything else in the EXE may differ (other patches, other data).
+ * The launcher reads this list from the DLL to check the EXE before the start (check_game in core.py). */
+static const char sites[] = "D3SITES:"
+    "47cdf0=558bec81eca0000000a1f8085701;529570=558bec83ec54a1f8085701;518ea0=a140015b0185c074048a4038c3;42b339=68380400006880070000;"
+    "4dbb52=68380400006880070000;517b70=558bec51db0598915101;517b90=558bec51db059c915101;7aa620=558bec8b450c;"
+    "4fe710=e8cb290800e846590200e8110a0200;730911=e8ba9d0700;6b62e6=0f8560010000;4dc5b3=e8681f0200;525586=c7442404398ee33f;"
+    "731478=f30f1086a8000000;42afc2=c787a465000000050000c787a865000038040000;43fc5d=f30f5e0578e14601;444116=f30f590d78e14601;"
+    "560ed0=a1788c620185c074048a400bc3;444141=f30f590d74e14601;";
+static int check_sites(void)
+{
+    const char *p = sites + 8; char *e; int ok = 1;
+    while (*p) { DWORD va = strtoul(p, &e, 16); char hex[64]; int n = strcspn(++e, ";"); memcpy(hex, e, n); hex[n] = 0; ok &= check(va, hex); p = e + n + 1; }
+    return ok;
+}
 void jump(DWORD va, void *target) { unsigned char j[5] = { 0xE9 }; *(DWORD *)(j + 1) = (DWORD)target - va - 5; patch(va, j, 5); }
 
 /* ---- shared state ---- */
@@ -126,9 +140,7 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, void *res)
     if (reason == DLL_PROCESS_ATTACH) {
         DisableThreadLibraryCalls(inst); SetProcessDPIAware(); InitializeCriticalSection(&log_cs); logf_ = fopen("d3loader.log", "w");
         load_cfg(); d3log("Daytona loader, render size %dx%d, fullscreen %d, limiter %d, vsync %d", cfg.width, cfg.height, cfg.fullscreen, cfg.limiter, cfg.vsync);
-        if ((DWORD)GetModuleHandleA(NULL) != 0x400000 || !check(0x47cdf0, "558bec81eca0000000a1f8085701") || !check(0x529570, "558bec83ec54a1f8085701") || !check(0x518ea0, "a140015b0185c074048a4038c3") ||
-            !check(0x42b339, "68380400006880070000") || !check(0x4dbb52, "68380400006880070000") || !check(0x517b70, "558bec51db0598915101") || !check(0x517b90, "558bec51db059c915101") ||
-            !check(0x7aa620, "558bec8b450c") || !check(0x4fe710, "e8cb290800e846590200e8110a0200") || !check(0x730911, "e8ba9d0700") || !check(0x6b62e6, "0f8560010000") || !check(0x4dc5b3, "e8681f0200") || !check(0x525586, "c7442404398ee33f") || !check(0x731478, "f30f1086a8000000") || !check(0x42afc2, "c787a465000000050000c787a865000038040000") || !check(0x43fc5d, "f30f5e0578e14601") || !check(0x444116, "f30f590d78e14601") || !check(0x560ed0, "a1788c620185c074048a400bc3") || !check(0x444141, "f30f590d74e14601")) { d3log("unknown EXE version, nothing patched"); return TRUE; }
+        if ((DWORD)GetModuleHandleA(NULL) != 0x400000 || !check_sites()) { d3log("unknown EXE version, nothing patched"); return TRUE; }
         shm_open_(); atexit(at_exit);
         jump(0x47cdf0, poll_pad); jump(0x529570, motor_out);
         /* "is a cabinet wheel connected": without one the selection menus ignore the steering and read XInput pads instead */

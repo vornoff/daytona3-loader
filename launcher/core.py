@@ -11,7 +11,7 @@ The game folder is only read. The game runs in a folder of its own that links to
   <data>/runtime/Daytona        copy of Daytona.exe, loader DLL, settings; links to everything else
   <data>/saves/{GameData,ShellData}   the files the game writes (high scores, operator settings, logs)
 """
-import glob, hashlib, json, os, re, shutil, signal, subprocess, sys, tarfile, threading, time, urllib.request, zipfile
+import glob, hashlib, json, os, re, shutil, signal, struct, subprocess, sys, tarfile, threading, time, urllib.request, zipfile
 
 WIN = os.name == 'nt'
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -26,7 +26,6 @@ else:
     DATA = os.path.join(os.environ.get('XDG_DATA_HOME') or os.path.join(HOME, '.local/share'), 'daytona3-loader')
 SETTINGS, INPUT_INI = os.path.join(CONFIG, 'settings.json'), os.path.join(CONFIG, 'input.ini')
 SAVES, RUNTIME, PREFIX, LOG = (os.path.join(DATA, n) for n in ('saves', 'runtime', 'prefix', 'last-run.log'))
-EXE_SHA256 = '9464f87f650bb17cf551ce5e956a5fe5605881d7d5f55d6d14abcfc5c1d81ae4'
 GE_NAME = 'GE-Proton11-12-x86_64'
 GE_URL = 'https://github.com/GloriousEggroll/proton-ge-custom/releases/download/GE-Proton11-12/' + GE_NAME
 MIN_GE = (11, 0)
@@ -96,11 +95,23 @@ def take_options(path, before):
 
 
 # ---------------------------------------------------------------- game folder
-def sha256(path):
-    h = hashlib.sha256()
-    with open(path, 'rb') as f:
-        for b in iter(lambda: f.read(1 << 20), b''): h.update(b)
-    return h.hexdigest()
+def exe_fits(exe):
+    """True if the EXE has the code the loader builds on. The list is in dinput8.dll (loader.c, "sites"); all other bytes may differ."""
+    try:
+        with open(os.path.join(BUILD, 'dinput8.dll'), 'rb') as f: m = re.search(rb'D3SITES:([0-9a-f=;]+)', f.read())
+    except OSError: raise Problem('no_build', 'dinput8.dll')
+    if not m: raise Problem('no_build', 'dinput8.dll')
+    with open(exe, 'rb') as f: d = f.read()
+    try:
+        pe = struct.unpack_from('<I', d, 60)[0]; machine, count = struct.unpack_from('<HH', d, pe + 4); size = struct.unpack_from('<H', d, pe + 20)[0]
+        if d[pe:pe + 4] != b'PE\0\0' or machine != 0x14c: return False
+        base = struct.unpack_from('<I', d, pe + 52)[0]; sections = [struct.unpack_from('<III', d, pe + 24 + size + 40 * i + 12) for i in range(count)]
+    except struct.error: return False
+    if base != 0x400000: return False
+    for site in m[1].decode().strip(';').split(';'):
+        va, code = site.split('='); rva = int(va, 16) - base; code = bytes.fromhex(code)
+        if not any(v <= rva < v + n and d[o + rva - v:o + rva - v + len(code)] == code for v, n, o in sections): return False
+    return True
 
 
 def find_game(path):
@@ -126,7 +137,7 @@ def check_game(game):
     exe = os.path.join(game, 'Daytona', 'Daytona.exe')
     if not os.path.isfile(exe): raise Problem('no_game', game)
     st = os.stat(exe); k = (exe, st.st_mtime_ns, st.st_size)
-    if k not in _checked: _checked[k] = sha256(exe) == EXE_SHA256
+    if k not in _checked: _checked[k] = exe_fits(exe)
     if not _checked[k]: raise Problem('wrong_exe', exe)
 
 

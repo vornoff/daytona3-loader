@@ -19,7 +19,7 @@ T = {
     'unpacking': 'Unpacking GE-Proton …',
     'no_game': 'No game folder chosen yet',
     'no_game_hint': 'The folder that contains “Daytona”, “assets” and “GameData”. Folders above it are searched.',
-    'wrong_exe': 'This version of Daytona.exe is not supported',
+    'wrong_exe': 'This Daytona.exe does not work with the loader',
     'no_runner': 'No suitable GE-Proton found (version 11 or later)',
     'download': 'Download failed',
     'prefix': 'Wine could not be set up',
