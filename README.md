@@ -1,6 +1,6 @@
 # Daytona 3 Loader
 
-Version 0.1
+Version 0.2
 
 > **Early release.** Daytona 3 Loader is a young project. Settings and file locations may still change between
 > versions. Feedback and bug reports are welcome.
